@@ -25,11 +25,28 @@ Les LLM produisent du code « générique » : dégradés violet/bleu, grilles d
 
 ### Installeur Windows (recommandé)
 
-Télécharge `Unslop-Setup-1.0.1.exe` depuis les [releases](https://github.com/Artleboss2/unslop-cli/releases), lance-le.
+Télécharge `Unslop-Setup-1.0.2.exe` depuis les [releases](https://github.com/Artleboss2/unslop-cli/releases), lance-le.
 
 Une seule fenêtre noire, uniforme, à l'horizontale : « Unslop » s'écrit en ASCII lettre par lettre avec des clics de switch mécanique, puis chaque lettre passe du gris au blanc au rythme de la progression (barre en blocs ASCII, elle aussi monochrome).
 
 `unslop.exe` est installé dans `%LOCALAPPDATA%\Programs\Unslop` et **ajouté au PATH utilisateur** : `unslop` fonctionne ensuite dans n'importe quel terminal. Aucun droit administrateur requis ; la désinstallation retire aussi l'entrée du PATH.
+
+### Winget (Windows)
+
+Le manifeste est prêt dans le dépôt (`winget/manifests/a/Artleboss2/Unslop/1.0.2`) :
+
+```bash
+winget install --manifest winget/manifests/a/Artleboss2/Unslop/1.0.2
+```
+
+Une fois le paquet accepté dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) :
+
+```bash
+winget install Artleboss2.Unslop
+winget upgrade Artleboss2.Unslop
+```
+
+L'installeur Inno est déclaré `InstallerType: inno`, `Scope: user` (aucun droit administrateur) et expose la commande `unslop`.
 
 ### Depuis les sources
 
@@ -85,7 +102,7 @@ Palette strictement monochrome : noir, blanc, nuances de gris (le logo est en d�
 | Zone | Rôle |
 | --- | --- |
 | En-tête | Logo ASCII « Unslop » en dégradé de gris, état de la clé API (`CONNECTÉE` / `MANQUANTE`), modèle actif, raccourcis |
-| Viewport | Mega-prompt mis en forme (titres, listes, blocs de code) avec défilement fluide et spinner pendant l'appel réseau |
+| Viewport | Mega-prompt **rendu en Markdown** : titres sans dièses, gras/italique/code/barré/liens stylés, listes à puces et numérotées, tables alignées, citations, blocs de code sur fond gris, défilement fluide et spinner pendant l'appel réseau |
 | Popup | Autocomplétion temps réel au-dessus de la barre de saisie : `↑↓` naviguer, `Tab`/`Entrée` compléter, `Échap` fermer |
 | Barre de saisie | Curseur visible, édition complète, historique de session |
 
@@ -162,6 +179,7 @@ src/
 ├── commands.rs    catalogue des formules, filtrage d'autocomplétion, assemblage anti-slop
 ├── nim_client.rs  client HTTP synchrone ureq, persona d'architecte, erreurs explicites
 └── config.rs      config.json : chargement, migration des modèles retirés, écriture atomique
+winget/            manifeste Winget prêt à soumettre (version, installer, locale)
 installer/
 ├── unslop.iss     installeur Inno Setup : fenêtre noire uniforme, intro ASCII + sons
 ├── gen_assets.py  génération des clics de switch, de l'icône et des bitmaps noirs
@@ -195,7 +213,7 @@ cargo build --release
 
 ```bash
 python installer/gen_assets.py                      # clics WAV, icône, bitmaps noirs
-iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.0.1.exe
+iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.0.2.exe
 ```
 
 ## Licence
