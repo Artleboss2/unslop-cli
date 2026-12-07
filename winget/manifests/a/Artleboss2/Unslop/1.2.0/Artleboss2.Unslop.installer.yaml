@@ -29,6 +29,6 @@ AppsAndFeaturesEntries:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/Artleboss2/unslop-cli/releases/download/v1.2.0/Unslop-Setup-1.2.0.exe
-    InstallerSha256: B315941BEE9790ADF5FE6F0C2728FABA5530E7DF7FB532DB99CB600AA32AC233
+    InstallerSha256: 4FECF33FBD83F14C9B1F8759584C22C75D19B7741B97687457358723DB74E08A
 ManifestType: installer
 ManifestVersion: 1.10.0
