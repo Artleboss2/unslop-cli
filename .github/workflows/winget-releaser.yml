@@ -1,0 +1,53 @@
+# Publishes each new GitHub release of Unslop to the WinGet community repository
+# (microsoft/winget-pkgs) through a pull request opened from the WINGET_TOKEN fork.
+name: WinGet Releaser
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, without the leading v (e.g. 1.1.0). Empty publishes the latest release."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-releaser
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to winget-pkgs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve version and release tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="$RELEASE_TAG"
+          version=""
+          if [ -n "$INPUT_VERSION" ]; then
+            version="${INPUT_VERSION#v}"
+            tag="v$version"
+          elif [ -z "$tag" ]; then
+            tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+            version="${tag#v}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to WinGet
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: Artleboss2.Unslop
+          version: ${{ steps.resolve.outputs.version }}
+          release-tag: ${{ steps.resolve.outputs.tag }}
+          installers-regex: '^Unslop-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}
