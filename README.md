@@ -25,13 +25,17 @@ Les LLM produisent du code « générique » : dégradés violet/bleu, grilles d
 
 ### Installeur Windows (recommandé)
 
-Télécharge `Unslop-Setup-1.0.0.exe` depuis les [releases](https://github.com/Artleboss2/unslop/releases), lance-le : l'assistant affiche « Unslop » en ASCII sur fond noir, écrit lettre par lettre avec des clics de clavier mécaniques, puis les lettres s'allument au rythme de la progression. `unslop.exe` est installé dans `%LOCALAPPDATA%\Programs\Unslop` et **ajouté au PATH utilisateur** : `unslop` fonctionne ensuite dans n'importe quel terminal (aucun droit administrateur requis).
+Télécharge `Unslop-Setup-1.0.1.exe` depuis les [releases](https://github.com/Artleboss2/unslop-cli/releases), lance-le.
+
+Une seule fenêtre noire, uniforme, à l'horizontale : « Unslop » s'écrit en ASCII lettre par lettre avec des clics de switch mécanique, puis chaque lettre passe du gris au blanc au rythme de la progression (barre en blocs ASCII, elle aussi monochrome).
+
+`unslop.exe` est installé dans `%LOCALAPPDATA%\Programs\Unslop` et **ajouté au PATH utilisateur** : `unslop` fonctionne ensuite dans n'importe quel terminal. Aucun droit administrateur requis ; la désinstallation retire aussi l'entrée du PATH.
 
 ### Depuis les sources
 
 ```bash
-git clone https://github.com/Artleboss2/unslop
-cd unslop
+git clone https://github.com/Artleboss2/unslop-cli
+cd unslop-cli
 cargo build --release
 # binaire : target/release/unslop.exe (Windows) / target/release/unslop
 ```
@@ -49,7 +53,7 @@ unslop
 ```
 
 1. `/api nvapi-…` — colle ta clé NVIDIA NIM ([build.nvidia.com](https://build.nvidia.com), gratuit). Elle est sauvegardée immédiatement dans `config.json`.
-2. `/model meta/llama-3.3-70b-instruct` — change de modèle gratuit à la volée.
+2. `/model nvidia/nemotron-3-ultra-550b-a55b` — change de modèle gratuit à la volée (`/model` seul rappelle les modèles disponibles dans l'interface).
 3. Tape ton idée, ajoute des formules avec `/`, puis **Entrée**.
 4. **Ctrl+C** copie le mega-prompt, **Ctrl+Q** quitte.
 
@@ -61,11 +65,26 @@ Exemple :
 
 Sans clé API, Unslop ne plante pas : il assemble localement un mega-prompt structuré à partir des mêmes templates et affiche un bandeau de rappel.
 
+### Modèles NVIDIA NIM
+
+Le catalogue NIM bouge : des modèles sont régulièrement retirés. Unslop migre automatiquement une configuration qui pointe vers un modèle retiré et affiche un avertissement. Modèles gratuits vérifiés le 2026-12-06 :
+
+| Modèle | Usage |
+| --- | --- |
+| `nvidia/nemotron-3-ultra-550b-a55b` | défaut, le plus solide |
+| `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | rapide, modèle de raisonnement |
+| `minimaxai/minimax-m3.1-flash` | rapide, contexte large |
+| `poolside/laguna-xs-2.1` | très rapide, orienté code |
+
+Liste complète : `curl https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer nvapi-…"`.
+
 ## Interface
+
+Palette strictement monochrome : noir, blanc, nuances de gris (le logo est en dégradé de gris graphite → blanc).
 
 | Zone | Rôle |
 | --- | --- |
-| En-tête | Logo ASCII « Unslop » en dégradé cyan → magenta → vert néon, état de la clé API (`CONNECTÉE` / `MANQUANTE`), modèle actif, raccourcis |
+| En-tête | Logo ASCII « Unslop » en dégradé de gris, état de la clé API (`CONNECTÉE` / `MANQUANTE`), modèle actif, raccourcis |
 | Viewport | Mega-prompt mis en forme (titres, listes, blocs de code) avec défilement fluide et spinner pendant l'appel réseau |
 | Popup | Autocomplétion temps réel au-dessus de la barre de saisie : `↑↓` naviguer, `Tab`/`Entrée` compléter, `Échap` fermer |
 | Barre de saisie | Curseur visible, édition complète, historique de session |
@@ -125,7 +144,7 @@ Sans clé API, Unslop ne plante pas : il assemble localement un mega-prompt stru
 ```json
 {
   "api_key": "nvapi-…",
-  "model": "meta/llama-3.3-70b-instruct",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
   "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
   "temperature": 0.4,
   "max_tokens": 4096
@@ -139,15 +158,21 @@ Sans clé API, Unslop ne plante pas : il assemble localement un mega-prompt stru
 ```
 src/
 ├── main.rs        boucle d'événements crossterm, threads natifs, historique, presse-papier
-├── ui.rs          rendu ratatui : logo dégradé, viewport, popup, spinner, toasts
+├── ui.rs          rendu ratatui monochrome : logo en gris, viewport, popup, spinner, toasts
 ├── commands.rs    catalogue des formules, filtrage d'autocomplétion, assemblage anti-slop
-├── nim_client.rs  client HTTP synchrone ureq, prompt système expert, erreurs explicites
-└── config.rs      config.json : chargement, création, sauvegarde atomique
+├── nim_client.rs  client HTTP synchrone ureq, persona d'architecte, erreurs explicites
+└── config.rs      config.json : chargement, migration des modèles retirés, écriture atomique
 installer/
-├── unslop.iss     installeur Inno Setup : intro ASCII animée + sons de clavier
-├── gen_assets.py  génération des clics WAV, de l'icône et des bitmaps
+├── unslop.iss     installeur Inno Setup : fenêtre noire uniforme, intro ASCII + sons
+├── gen_assets.py  génération des clics de switch, de l'icône et des bitmaps noirs
 └── assets/        assets générés
 ```
+
+## Robustesse réseau
+
+- Paramètres d'échantillonnage optionnels : certains modèles NIM refusent `temperature`/`top_p` (« fixed at 0.95 ») ; Unslop réessaie automatiquement sans eux.
+- Erreurs explicites par code HTTP : 400 (paramètre refusé), 401/403 (clé), 404 (modèle inconnu), **410 (modèle retiré)**, 429 (quota), 5xx (service).
+- Réponses `content: null` (modèles de raisonnement) lues via `reasoning_content` plutôt que d'afficher « réponse vide ».
 
 ## Performance
 
@@ -162,15 +187,15 @@ Conçue pour un Lenovo ThinkPad X250 (Core 5ᵉ génération, RAM limitée) :
 
 ```bash
 cargo check          # compilation rapide
-cargo test           # tests unitaires (commandes, config, prompts, rendu)
+cargo test           # tests unitaires (commandes, config, persona, client NIM, rendu)
 cargo build --release
 ```
 
 ### Installeur
 
 ```bash
-python installer/gen_assets.py                      # clics WAV, icône, bitmaps
-iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.0.0.exe
+python installer/gen_assets.py                      # clics WAV, icône, bitmaps noirs
+iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.0.1.exe
 ```
 
 ## Licence
