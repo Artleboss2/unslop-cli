@@ -172,13 +172,24 @@ struct MessageContent {
 }
 
 impl MessageContent {
+    /// Seul le contenu final compte : afficher le raisonnement d'un modèle
+    /// « thinking » à la place du mega-prompt serait un faux résultat.
     fn text(&self) -> Option<&str> {
         self.content
             .as_deref()
-            .or(self.reasoning_content.as_deref())
-            .or(self.reasoning.as_deref())
             .map(str::trim)
             .filter(|t| !t.is_empty())
+    }
+
+    /// Vrai si le modèle n'a rendu que son raisonnement interne.
+    fn reasoning_only(&self) -> bool {
+        let has = |value: &Option<String>| {
+            value
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|t| !t.is_empty())
+        };
+        self.text().is_none() && (has(&self.reasoning_content) || has(&self.reasoning))
     }
 }
 
@@ -356,10 +367,21 @@ fn send(agent: &ureq::Agent, cfg: &Config, request: &ChatRequest) -> Result<Stri
         .first()
         .ok_or_else(|| SendError::Shape(format!("aucun choix renvoyé · {}", snippet(&raw))))?;
 
-    let text = choice
-        .message
-        .text()
-        .ok_or_else(|| SendError::Shape("contenu vide renvoyé par le modèle".to_string()))?;
+    let text = match choice.message.text() {
+        Some(text) => text,
+        None if choice.message.reasoning_only() => {
+            return Err(SendError::Shape(format!(
+                "le modèle {} a tout dépensé en raisonnement sans livrer le mega-prompt. Change de modèle (/model {}) puis relance.",
+                cfg.model_name(),
+                crate::config::DEFAULT_MODEL
+            )));
+        }
+        None => {
+            return Err(SendError::Shape(
+                "contenu vide renvoyé par le modèle".to_string(),
+            ))
+        }
+    };
 
     let cleaned = clean_output(text);
     if cleaned.is_empty() {
@@ -376,9 +398,76 @@ pub fn compile(cfg: &Config, idea: &str, cmds: &[&'static SlashCommand]) -> Resu
     if !cfg.connected() {
         return Err("Aucune clé API enregistrée. Utilise /api <nvapi-…>.".to_string());
     }
-    let directives = commands::directives(cmds);
+    let mut directives = commands::directives(cmds);
+    let integrations = commands::integrations_directive(&cfg.integrations);
+    if !integrations.is_empty() {
+        if !directives.is_empty() {
+            directives.push_str("\n\n");
+        }
+        directives.push_str(&integrations);
+    }
     let request = build_request(cfg, idea, &directives);
     post(cfg, &request)
+}
+
+/// URL du catalogue de modèles, déduite de l'endpoint de chat.
+pub fn models_url(endpoint: &str) -> String {
+    let endpoint = endpoint.trim().trim_end_matches('/');
+    if let Some(base) = endpoint.strip_suffix("/chat/completions") {
+        return format!("{base}/models");
+    }
+    if endpoint.ends_with("/models") {
+        return endpoint.to_string();
+    }
+    format!("{endpoint}/models")
+}
+
+#[derive(Deserialize)]
+struct ModelsResponse {
+    #[serde(default)]
+    data: Vec<ModelEntry>,
+}
+
+#[derive(Deserialize)]
+struct ModelEntry {
+    id: String,
+}
+
+/// Liste tous les modèles disponibles pour la clé enregistrée.
+pub fn fetch_models(cfg: &Config) -> Result<Vec<String>, String> {
+    if !cfg.connected() {
+        return Err("Aucune clé API enregistrée. Utilise /api <nvapi-…>.".to_string());
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(15))
+        .timeout(Duration::from_secs(40))
+        .build();
+
+    let response = agent
+        .get(&models_url(&cfg.endpoint))
+        .set("Authorization", &format!("Bearer {}", cfg.api_key.trim()))
+        .set("Accept", "application/json")
+        .set("User-Agent", "unslop")
+        .call()
+        .map_err(|err| match err {
+            ureq::Error::Status(code, _) => status_message(code, ""),
+            ureq::Error::Transport(transport) => transport_message(&transport.to_string()),
+        })?;
+
+    let body = response
+        .into_string()
+        .map_err(|e| format!("Lecture du catalogue impossible : {e}"))?;
+    let parsed: ModelsResponse = serde_json::from_str(&body)
+        .map_err(|e| format!("Catalogue NVIDIA NIM illisible ({e}) · {}", snippet(&body)))?;
+
+    let mut ids: Vec<String> = parsed.data.into_iter().map(|entry| entry.id).collect();
+    ids.retain(|id| !id.trim().is_empty());
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err("Le catalogue NVIDIA NIM ne renvoie aucun modèle pour cette clé.".to_string());
+    }
+    Ok(ids)
 }
 
 /// Envoie la requête, avec une reprise automatique si le modèle refuse
@@ -401,6 +490,35 @@ pub fn post(cfg: &Config, request: &ChatRequest) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn models_url_is_derived_from_the_chat_endpoint() {
+        assert_eq!(
+            models_url("https://integrate.api.nvidia.com/v1/chat/completions"),
+            "https://integrate.api.nvidia.com/v1/models"
+        );
+        assert_eq!(
+            models_url("https://integrate.api.nvidia.com/v1/"),
+            "https://integrate.api.nvidia.com/v1/models"
+        );
+        assert_eq!(
+            models_url("https://proxy.test/v1/models"),
+            "https://proxy.test/v1/models"
+        );
+    }
+
+    #[test]
+    fn integrations_reach_the_model_instructions() {
+        use crate::config::Integration;
+        let mut cfg = Config::default();
+        cfg.api_key = "nvapi-test".to_string();
+        cfg.integrations = vec![Integration {
+            name: "notion".to_string(),
+            url: "https://mcp.notion.com/sse".to_string(),
+        }];
+        let block = commands::integrations_directive(&cfg.integrations);
+        assert!(block.contains("mcp.notion.com"));
+    }
 
     #[test]
     fn system_prompt_is_a_deep_persona() {
@@ -518,13 +636,14 @@ mod tests {
     }
 
     #[test]
-    fn message_text_falls_back_on_reasoning_fields() {
+    fn reasoning_is_never_shown_as_the_mega_prompt() {
         let only_reasoning = MessageContent {
             content: None,
             reasoning_content: Some("raisonnement utile".to_string()),
             reasoning: None,
         };
-        assert_eq!(only_reasoning.text(), Some("raisonnement utile"));
+        assert_eq!(only_reasoning.text(), None);
+        assert!(only_reasoning.reasoning_only());
 
         let empty = MessageContent {
             content: Some("   ".to_string()),
@@ -532,6 +651,14 @@ mod tests {
             reasoning: None,
         };
         assert_eq!(empty.text(), None);
+        assert!(!empty.reasoning_only());
+
+        let answer = MessageContent {
+            content: Some("# Méga-prompt".to_string()),
+            reasoning_content: Some("brouillon".to_string()),
+            reasoning: None,
+        };
+        assert_eq!(answer.text(), Some("# Méga-prompt"));
     }
 
     #[test]
