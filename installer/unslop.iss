@@ -5,7 +5,7 @@
 ; visuel Windows : fond noir, texte blanc/gris, barre de progression ASCII.
 
 #define MyAppName "Unslop"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Arthur Godart"
 #define MyAppURL "https://github.com/Artleboss2/unslop-cli"
 #define MyAppExeName "unslop.exe"
@@ -73,7 +73,7 @@ const
   SND_FILENAME = $00020000;
   DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
   TIMER_TYPING = 1;
-  TIMER_PROGRESS = 2;
+  FOOTER_HEIGHT = 52;
   LETTER_COUNT = 6;
   BAR_CELLS = 44;
   GREY = $00585858;
@@ -84,13 +84,14 @@ const
 var
   IntroPage: TWizardPage;
   BlackPanel: TPanel;
+  FooterPanel: TPanel;
   TitleLine: TNewStaticText;
   StatusLine: TNewStaticText;
   StatusSub: TNewStaticText;
   HintLine: TNewStaticText;
   BarLine: TNewStaticText;
   PercentLine: TNewStaticText;
-  TypingCallback, ProgressCallback: Longword;
+  TypingCallback: Longword;
   TypedLetters: Integer;
   LitLetters: Integer;
   ProgressPct: Integer;
@@ -265,7 +266,6 @@ end;
 procedure StopTimers;
 begin
   KillTimer(0, TIMER_TYPING);
-  KillTimer(0, TIMER_PROGRESS);
 end;
 
 procedure LightLetter(Index: Integer);
@@ -287,8 +287,6 @@ begin
     DrawWhiteLetter(LitLetters);
     LitLetters := LitLetters + 1;
   end;
-  ProgressPct := 100;
-  RenderBar;
   ArtBuilt := True;
 end;
 
@@ -302,12 +300,6 @@ begin
   SetTimer(0, TIMER_TYPING, 250, TypingCallback);
 end;
 
-procedure StartProgress;
-begin
-  KillTimer(0, TIMER_TYPING);
-  SetTimer(0, TIMER_PROGRESS, 40, ProgressCallback);
-end;
-
 procedure TypingTick;
 begin
   if (BlackPanel = nil) or (not BlackPanel.Visible) then
@@ -316,52 +308,27 @@ begin
     Exit;
   end;
 
-  if TypedLetters >= LETTER_COUNT then
+  { 1) les lettres grises s'écrivent, 2) elles s'allument, 3) on s'arrête. }
+  if TypedLetters < LETTER_COUNT then
   begin
-    KillTimer(0, TIMER_TYPING);
-    StartProgress;
+    DrawGreyLetter(TypedLetters);
+    TypedLetters := TypedLetters + 1;
+    PlayClick(False);
     Exit;
   end;
 
-  DrawGreyLetter(TypedLetters);
-  TypedLetters := TypedLetters + 1;
-  PlayClick(False);
-end;
-
-procedure ProgressTick;
-begin
-  if (BlackPanel = nil) or (not BlackPanel.Visible) then
-  begin
-    StopTimers;
-    Exit;
-  end;
-
-  ProgressPct := ProgressPct + 2;
-  if ProgressPct > 100 then
-    ProgressPct := 100;
-  RenderBar;
-
-  if ProgressPct < 40 then
-    StatusLine.Caption := 'Décompression du payload…'
-  else if ProgressPct < 90 then
-    StatusLine.Caption := 'Ajout de unslop au PATH utilisateur…'
-  else
-    StatusLine.Caption := 'Finalisation…';
-
-  while (LitLetters < LETTER_COUNT) and (ProgressPct >= (LitLetters + 1) * 100 div LETTER_COUNT) do
+  if LitLetters < LETTER_COUNT then
   begin
     LightLetter(LitLetters);
     LitLetters := LitLetters + 1;
+    Exit;
   end;
 
-  if ProgressPct >= 100 then
-  begin
-    StopTimers;
-    ArtBuilt := True;
-    StatusLine.Caption := 'Prêt à installer.';
-    StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
-    HintLine.Caption := 'Clique sur Installer.';
-  end;
+  KillTimer(0, TIMER_TYPING);
+  ArtBuilt := True;
+  StatusLine.Caption := 'Prêt à installer.';
+  StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur, sans doublon.';
+  HintLine.Caption := 'Clique sur Installer — une seule fois.';
 end;
 
 procedure TypingTimerProc(Arg1, Arg2, Arg3, Arg4: Longword);
@@ -373,28 +340,26 @@ begin
   end;
 end;
 
-procedure ProgressTimerProc(Arg1, Arg2, Arg3, Arg4: Longword);
-begin
-  try
-    ProgressTick;
-  except
-    StopTimers;
-  end;
-end;
-
 (* ------------------------------ Mise en page ---------------------------- *)
 
 procedure Layout;
 var
   PanelWidth, PanelHeight, ArtWidth, ArtHeight, Attempt, Centered: Integer;
 begin
-  { Le panneau couvre toute la fenêtre : plus d'en-tête, plus de barre du bas,
-    plus de bitmap latéral — une seule surface noire rectangulaire. }
+  { Le panneau couvre toute la fenêtre sauf la bande des boutons natifs :
+    le bas reste noir (FooterPanel) mais les clics atteignent vraiment les
+    boutons, au lieu d'être avalés par une surface opaque. }
   BlackPanel.Left := 0;
   BlackPanel.Top := 0;
   BlackPanel.Width := WizardForm.ClientWidth;
-  BlackPanel.Height := WizardForm.ClientHeight;
+  BlackPanel.Height := WizardForm.ClientHeight - FOOTER_HEIGHT;
   BlackPanel.BringToFront;
+
+  FooterPanel.Left := 0;
+  FooterPanel.Top := BlackPanel.Height;
+  FooterPanel.Width := WizardForm.ClientWidth;
+  FooterPanel.Height := FOOTER_HEIGHT;
+  FooterPanel.BringToFront;
 
   PanelWidth := BlackPanel.Width;
   PanelHeight := BlackPanel.Height;
@@ -466,15 +431,15 @@ begin
   if ArtBuilt then
   begin
     StatusLine.Caption := 'Prêt à installer.';
-    StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
-    HintLine.Caption := 'Clique sur Installer.';
+    StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur, sans doublon.';
+    HintLine.Caption := 'Clique sur Installer — une seule fois.';
     RenderBar;
     Exit;
   end;
 
   StatusLine.Caption := 'Initialisation…';
   StatusSub.Caption := 'Écriture du logo au clavier.';
-  HintLine.Caption := 'Tu peux cliquer sur Installer à tout moment.';
+  HintLine.Caption := 'Mise à jour en place : même AppId, aucun doublon installé.';
   StartTyping;
 end;
 
@@ -514,6 +479,14 @@ begin
   BlackPanel.Color := clBlack;
   BlackPanel.Caption := '';
   BlackPanel.Visible := False;
+
+  { Bande basse noire, sous les boutons : elle ne capte aucun clic utile. }
+  FooterPanel := TPanel.Create(WizardForm);
+  FooterPanel.Parent := WizardForm;
+  FooterPanel.BevelOuter := bvNone;
+  FooterPanel.Color := clBlack;
+  FooterPanel.Caption := '';
+  FooterPanel.Visible := False;
 
   TitleLine := TNewStaticText.Create(WizardForm);
   TitleLine.Parent := BlackPanel;
@@ -564,7 +537,6 @@ begin
   HintLine.Font.Color := DIM;
 
   TypingCallback := CreateCallback(@TypingTimerProc);
-  ProgressCallback := CreateCallback(@ProgressTimerProc);
 
   SoundReady := False;
   ArtBuilt := False;
@@ -614,6 +586,7 @@ begin
     if BlackPanel <> nil then
     begin
       BlackPanel.Visible := True;
+      FooterPanel.Visible := True;
       Layout;
       if not ArtBuilt then
         FinishArt;
@@ -621,10 +594,10 @@ begin
       if CurPageID = wpInstalling then
       begin
         TitleLine.Caption := '# UNSLOP — INSTALLATION';
-        StatusLine.Caption := 'Installation des fichiers…';
-        StatusSub.Caption := 'Copie du binaire et enregistrement du PATH.';
+        StatusLine.Caption := 'Extraction des fichiers…';
+        StatusSub.Caption := 'La barre suit la progression réelle de l''installation.';
         HintLine.Caption := '';
-        ProgressPct := 100;
+        ProgressPct := 0;
         RenderBar;
       end
       else if CurPageID = wpFinished then
@@ -642,19 +615,66 @@ begin
         StatusLine.Caption := 'Prêt à installer.';
         StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
         HintLine.Caption := 'Clique sur Installer.';
-        ProgressPct := 100;
+        ProgressPct := 0;
         RenderBar;
       end;
     end;
   end;
 
-  { Les boutons natifs doivent rester au-dessus du panneau noir. }
+  { Libellé et priorité des boutons natifs : un seul clic suffit. }
   try
+    if CurPageID = wpFinished then
+      WizardForm.NextButton.Caption := 'Terminer'
+    else
+      WizardForm.NextButton.Caption := 'Installer';
+    FooterPanel.BringToFront;
     WizardForm.NextButton.BringToFront;
     WizardForm.BackButton.BringToFront;
     WizardForm.CancelButton.BringToFront;
+    WizardForm.NextButton.Enabled := True;
   except
   end;
+end;
+
+{ Progression réelle : chaque avancée d'Inno remplit la barre. }
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress <= 0 then
+    Exit;
+  ProgressPct := (CurProgress * 100) div MaxProgress;
+  if ProgressPct > 100 then
+    ProgressPct := 100;
+  try
+    RenderBar;
+    if ProgressPct < 40 then
+      StatusLine.Caption := 'Extraction des fichiers…'
+    else if ProgressPct < 90 then
+      StatusLine.Caption := 'Copie de unslop.exe…'
+    else
+      StatusLine.Caption := 'Enregistrement du PATH utilisateur…';
+  except
+  end;
+end;
+
+{ Un clic sur Suivant/Installer ne doit jamais être perdu. }
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = IntroPage.ID then
+  begin
+    StopTimers;
+    if not ArtBuilt then
+      FinishArt;
+    StatusSub.Caption := 'Installation en cours…';
+    HintLine.Caption := '';
+  end;
+end;
+
+{ La page d'accueil native est invisible sous le panneau : la sauter évite
+  un premier clic dans le vide. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := PageID = wpWelcome;
 end;
 
 procedure DeinitializeSetup;
