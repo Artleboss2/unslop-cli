@@ -178,7 +178,19 @@ Chaque primitive réinventée doit être correcte : gestion d'événements, cycl
     },
     SlashCommand {
         name: "model",
-        description: "Changer le modèle NIM (usage: /model nvidia/nemotron-3-ultra-550b-a55b)",
+        description: "Changer de modèle NIM (usage: /model nvidia/nemotron-3-ultra-550b-a55b)",
+        kind: Kind::Setting,
+        directive: "",
+    },
+    SlashCommand {
+        name: "update",
+        description: "Lister les versions publiées et installer celle choisie (usage: /update [version])",
+        kind: Kind::Setting,
+        directive: "",
+    },
+    SlashCommand {
+        name: "integration",
+        description: "Ajouter un connecteur MCP (usage: /integration https://…/sse)",
         kind: Kind::Setting,
         directive: "",
     },
@@ -191,6 +203,51 @@ pub static MODEL_SUGGESTIONS: &[&str] = &[
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
     "minimaxai/minimax-m3.1-flash",
     "poolside/laguna-xs-2.1",
+];
+
+/// Serveurs MCP publics connus, proposés comme exemples quand on tape
+/// `/integration` sans URL. Les URL changent : toujours vérifier chez l'éditeur.
+pub static KNOWN_MCPS: &[(&str, &str, &str)] = &[
+    (
+        "GitHub",
+        "https://api.githubcopilot.com/mcp/",
+        "issues, pull requests, code search",
+    ),
+    (
+        "Notion",
+        "https://mcp.notion.com/sse",
+        "pages, bases de données, recherche",
+    ),
+    (
+        "Linear",
+        "https://mcp.linear.app/sse",
+        "tickets, projets, cycles",
+    ),
+    (
+        "Sentry",
+        "https://mcp.sentry.dev/sse",
+        "erreurs, traces, releases",
+    ),
+    (
+        "Stripe",
+        "https://mcp.stripe.com",
+        "paiements, clients, factures",
+    ),
+    (
+        "Supabase",
+        "https://mcp.supabase.com/mcp",
+        "base de données, auth, edge functions",
+    ),
+    (
+        "Cloudflare",
+        "https://observability.mcp.cloudflare.com/sse",
+        "logs, métriques, workers",
+    ),
+    (
+        "Figma",
+        "https://mcp.figma.com/sse",
+        "fichiers, composants, tokens de design",
+    ),
 ];
 
 /// Toutes les commandes du catalogue.
@@ -276,14 +333,152 @@ pub fn stripped_idea(input: &str) -> String {
     kept.join(" ")
 }
 
-/// Assemble les directives techniques des formules sélectionnées.
+/// Assemble les directives techniques des formules sélectionnées, chacune
+/// suivie de son complément « aller au bout ».
 pub fn directives(cmds: &[&'static SlashCommand]) -> String {
-    let parts: Vec<&str> = cmds
-        .iter()
-        .filter(|c| c.kind == Kind::Formula && !c.directive.is_empty())
-        .map(|c| c.directive)
-        .collect();
+    let mut parts: Vec<String> = Vec::new();
+    for cmd in cmds.iter().filter(|c| c.kind == Kind::Formula) {
+        let mut block = String::new();
+        if !cmd.directive.is_empty() {
+            block.push_str(cmd.directive);
+        }
+        if let Some(extra) = formula_extra(cmd.name) {
+            if !block.is_empty() {
+                block.push('\n');
+            }
+            block.push_str(extra);
+        }
+        if !block.is_empty() {
+            parts.push(block);
+        }
+    }
     parts.join("\n\n")
+}
+
+/// Complément systématique de chaque formule : ce qui manque encore quand on
+/// livre « à moitié » (états, tests, budgets, sécurité, livrables).
+pub fn formula_extra(name: &str) -> Option<&'static str> {
+    let text = match name {
+        "web" => r#"COMPLÉMENTS /web — ALLER AU BOUT
+- États à couvrir et à dessiner : vide, chargement, erreur, succès, hors-ligne. Jamais un spinner seul ni une page blanche.
+- SEO technique : <title> unique par page, meta description, Open Graph, JSON-LD, sitemap.xml, robots.txt, canonical, URLs lisibles.
+- Sécurité : formulaires validés côté serveur, `rel="noopener noreferrer"`, aucune clé en clair, CSP et en-têtes de sécurité documentés.
+- Budgets mesurés : LCP < 2,0 s, CLS < 0,05, INP < 200 ms, JS initial < 200 Ko compressé, images en AVIF/WebP avec `srcset`.
+- Livrables : arborescence complète, composants réutilisables, un seul fichier de tokens, trois commandes de lancement maximum.
+- Vérification : navigation clavier complète, zoom 200 % sans casse, contrastes AA, Lighthouse accessibilité ≥ 95."#,
+        "scroll_video" => r#"COMPLÉMENTS /scroll_video — ALLER AU BOUT
+- Préchargement : première frame critique en priorité, lots suivants à `requestIdleCallback`, jamais 300 frames d'un coup.
+- Mobile : désactiver la séquence sous 768 px ou la remplacer par 6 images clés, `prefers-reduced-motion` → version statique.
+- Accessibilité : transcription texte de la séquence, contrôle clavier, aucun piège de scroll (`overflow: hidden` sans issue).
+- Mémoire : libération des frames hors viewport, `canvas` unique, mesure de la mémoire GPU.
+- Livrables : commandes FFmpeg exactes, arborescence des assets, composant réutilisable documenté, fallback statique.
+- Vérification : 55 fps mesuré sur laptop intégré, scroll trackpad sans saccade, première frame < 1 s."#,
+        "3d_web" => r#"COMPLÉMENTS /3d_web — ALLER AU BOUT
+- Fallback mobile : version 2D statique ou rendu `devicePixelRatio` réduit, jamais de scène 3D qui vide la batterie.
+- LOD et culling : simplification automatique des maillages lointains, textures ≤ 1024 px, pas plus de 2 lumières dynamiques.
+- Chargement : placeholder visuel immédiat, progression réelle de chargement, message d'erreur si le `glb` échoue.
+- Nettoyage : `dispose()` de chaque géométrie, matériau, texture, renderer — vérifié au démontage du composant.
+- Accessibilité : contenu alternatif textuel, navigation clavier sur les éléments interactifs, pas d'information portée par la 3D seule.
+- Vérification : 60 fps mesuré, aucune fuite mémoire sur 10 montages/démontages, fallback WebGL absent testé."#,
+        "cinematic_ui" => r#"COMPLÉMENTS /cinematic_ui — ALLER AU BOUT
+- Rythme : une intention par section, une seule animation dominante, aucune boucle infinie.
+- Performance : animations uniquement sur `transform`/`opacity`, `will-change` utilisé avec parcimonie, pas de layout thrash.
+- Débogage : chaque effet désactivable par un flag ou une variable CSS, pour isoler une régression visuelle.
+- Fallback : version sans WebGL lisible et fonctionnelle, pas une page vide.
+- Accessibilité : `prefers-reduced-motion` supprime shaders animés, parallaxe et texte cinétique ; contrastes maintenus sur tous les fonds.
+- Vérification : 60 fps mesuré sur GPU intégré, aucun flash blanc, transitions de page sans double paint."#,
+        "brutalist" => r#"COMPLÉMENTS /brutalist — ALLER AU BOUT
+- Grille visible : filets et repères cohérents sur toutes les sections, chiffres tabulaires pour les données.
+- États : hover, focus, actif, désactivé et erreur définis en inversion fond/texte, jamais un gris mou.
+- Contenu réel : textes spécifiques, données chiffrées vérifiables, aucune photo de banque d'images.
+- Responsive : la mono ne dépasse jamais 70 caractères, les bordures restent exploitables sous 360 px.
+- Impression : feuille `@media print` lisible (noir sur blanc, sans bordures décoratives).
+- Vérification : contrastes AA malgré le parti pris brut, navigation clavier visible, aucun débordement horizontal."#,
+        "desktop_app" => r#"COMPLÉMENTS /desktop_app — ALLER AU BOUT
+- Instance unique : second lancement = focus de la fenêtre existante, pas un doublon de processus.
+- Mises à jour : vérification désactivable, signature vérifiée, retour arrière possible vers la version précédente.
+- Journalisation locale : fichier rotatif plafonné, aucune donnée personnelle, aucun envoi réseau.
+- Accessibilité : navigation clavier complète, lecteurs d'écran (rôles ARIA ou équivalent natif), focus visible, DPI 200 %.
+- Packaging : installeur sans droits admin si possible, désinstallation propre, entrée PATH optionnelle et réversible.
+- Vérification : démarrage à froid mesuré, RAM au repos mesurée, build reproductible documenté."#,
+        "ios_app" => r#"COMPLÉMENTS /ios_app — ALLER AU BOUT
+- Hors-ligne : cache local, file d'attente de synchronisation, message explicite quand le réseau manque.
+- Cycle de vie : restauration d'état après passage en arrière-plan, annulation des tâches à la fermeture.
+- Localisation : chaînes externalisées, formats de date/nombre localisés, aucune concaténation de phrase.
+- Confidentialité : `PrivacyInfo.xcprivacy` à jour, aucune permission demandée sans usage immédiat et expliqué.
+- Accessibilité : VoiceOver sur chaque écran, Dynamic Type jusqu'à AX5, cibles ≥ 44 pt, contraste AA.
+- Vérification : tests unitaires de la logique, aucun warning Xcode, démarrage < 400 ms sur appareil ancien."#,
+        "apk_app" => r#"COMPLÉMENTS /apk_app — ALLER AU BOUT
+- Hors-ligne : cache Room/DataStore, indicateur de fraîcheur, reprise automatique de la synchronisation.
+- Arrière-plan : WorkManager pour les tâches différées, aucune boucle de service persistante.
+- Navigation : deep links déclarés, restauration d'état après mort du processus (`SavedStateHandle`).
+- Conformité Play : aucune permission sensible non justifiée, politique de confidentialité fournie.
+- Performance : baseline profile, R8 activé, pas de recomposition inutile (clés de liste stables).
+- Vérification : tests de ViewModel, build release installé et lancé, APK ≤ 8 Mo, démarrage < 500 ms."#,
+        "cli_tool" => r#"COMPLÉMENTS /cli_tool — ALLER AU BOUT
+- Tubes et signaux : gérer `SIGPIPE` proprement (sortie 0 si le lecteur ferme), interruption Ctrl+C sans fichier à moitié écrit.
+- Portabilité : Windows/macOS/Linux testés, chemins via la bibliothèque standard, aucun shell-out évitable.
+- Complétion : scripts bash/zsh/fish générés, `--help` avec exemples copiables, page de manuel concise.
+- Configuration : fichier optionnel, variables d'environnement documentées, ordre de priorité explicite (flag > env > fichier > défaut).
+- Tests : au moins un test par code de sortie et par cas d'erreur utilisateur.
+- Vérification : `outil --help | head`, `cat fichier | outil`, sortie JSON valide avec `jq`, binaire < 5 Mo."#,
+        "godmode" => r#"COMPLÉMENTS /godmode — ALLER AU BOUT
+- Livraison exhaustive : chaque fichier complet, chaque dépendance déclarée, commande de build exacte.
+- Revue de sécurité : entrées non fiables, injections, secrets, permissions, dépendances vulnérables — traités ou explicitement hors périmètre.
+- Diff minimal : aucune modification hors du périmètre demandé, aucun refactor opportuniste.
+- Checklist d'acceptation finale : build, lancement, cas d'erreur principal, cas limite le plus méchant — cochés un par un.
+- Zéro dette cachée : pas de code mort, pas de `dbg!`, pas de log oublié, pas de configuration temporaire."#,
+        "no_yapping" => r#"COMPLÉMENTS /no_yapping — ALLER AU BOUT
+- Format de sortie imposé : uniquement le contenu demandé, dans l'ordre demandé, sans titre décoratif.
+- Aucune excuse, aucun « je ne peux pas », aucune reformulation de la demande.
+- Si une hypothèse est indispensable : une seule ligne `HYPOTHÈSE: …`, puis le résultat.
+- Aucun commentaire sur le processus, aucune mention d'outil, aucun appel à poursuivre."#,
+        "zero_deps" => r#"COMPLÉMENTS /zero_deps — ALLER AU BOUT
+- Vérification : aucun import externe résiduel, aucune URL CDN, build sans `node_modules`/vendor.
+- Compatibilité : APIs supportées par les versions stables des trois moteurs majeurs, sans polyfill.
+- Taille : mesure finale (< 100 Ko compressé pour une page), aucune ressource bloquante.
+- Robustesse : primitives réinventées testées à la main sur les cas limites (événements, annulation, erreurs).
+- Livrable : un fichier `index.html` autonome ou une arborescence minimale, directement ouvrable."#,
+        _ => return None,
+    };
+    Some(text)
+}
+
+/// Bloc injecté dans le mega-prompt quand des connecteurs MCP sont enregistrés.
+pub fn integrations_directive(items: &[crate::config::Integration]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "CONTRAINTE /integration — CONNECTEURS MCP DISPONIBLES\nLes connecteurs suivants sont configurés localement et utilisables par l'agent : aucun n'est payant, aucun secret ne doit être écrit dans le code.",
+    );
+    out.push('\n');
+    for item in items {
+        out.push_str(&format!("- {} — {}\n", item.name, item.url));
+    }
+    out.push_str("Utilise-les quand ils font gagner du temps (lecture d'issues, base de données, erreurs, design) et prévois l'absence de chacun par un chemin de repli explicite.");
+    out
+}
+
+/// Aide affichée par `/integration` seul : connecteurs enregistrés + exemples.
+pub fn integrations_help(items: &[crate::config::Integration]) -> String {
+    let mut out = String::from("# Connecteurs MCP\n\n");
+    out.push_str("## Enregistrés\n");
+    if items.is_empty() {
+        out.push_str("Aucun connecteur pour l'instant.\n");
+    } else {
+        for (index, item) in items.iter().enumerate() {
+            out.push_str(&format!("{}. {} — {}\n", index + 1, item.name, item.url));
+        }
+    }
+    out.push_str("\n## Ajouter\n`/integration https://serveur/sse`\n\n");
+    out.push_str("## Retirer\n`/integration remove 1` (ou un nom, ou une URL)\n\n");
+    out.push_str("## Exemples publics connus\n");
+    for (name, url, what) in KNOWN_MCPS {
+        out.push_str(&format!("- **{name}** ({what}) — `{url}`\n"));
+    }
+    out.push_str("\nVérifie l'URL chez l'éditeur : ces points d'accès changent.\n");
+    out
 }
 
 /// Règles de base appliquées à tous les prompts (formules ou non).
@@ -362,24 +557,41 @@ pub enum SettingCommand {
     Api(String),
     Model(String),
     MissingApiKey,
-    MissingModelName,
+    ModelList,
+    Update(Option<String>),
+    IntegrationList,
+    IntegrationAdd(String),
+    IntegrationRemove(String),
 }
 
-/// Reconnaît `/api <clé>` et `/model <nom>` en tête de saisie.
+/// Reconnaît les commandes de configuration en tête de saisie.
 pub fn parse_setting(input: &str) -> SettingCommand {
     let mut parts = input.split_whitespace();
     let head = match parts.next() {
         Some(h) => h,
         None => return SettingCommand::None,
     };
+    let next = parts.next().map(str::trim).filter(|v| !v.is_empty());
     match head.to_ascii_lowercase().as_str() {
-        "/api" => match parts.next() {
-            Some(v) if !v.trim().is_empty() => SettingCommand::Api(v.trim().to_string()),
-            _ => SettingCommand::MissingApiKey,
+        "/api" => match next {
+            Some(v) => SettingCommand::Api(v.to_string()),
+            None => SettingCommand::MissingApiKey,
         },
-        "/model" => match parts.next() {
-            Some(v) if !v.trim().is_empty() => SettingCommand::Model(v.trim().to_string()),
-            _ => SettingCommand::MissingModelName,
+        "/model" => match next {
+            Some(v) => SettingCommand::Model(v.to_string()),
+            None => SettingCommand::ModelList,
+        },
+        "/update" => SettingCommand::Update(next.map(str::to_string)),
+        "/integration" => match next {
+            None => SettingCommand::IntegrationList,
+            Some(kw) if kw.eq_ignore_ascii_case("list") => SettingCommand::IntegrationList,
+            Some(kw) if kw.eq_ignore_ascii_case("remove") || kw.eq_ignore_ascii_case("rm") => {
+                match parts.next().map(str::trim).filter(|v| !v.is_empty()) {
+                    Some(target) => SettingCommand::IntegrationRemove(target.to_string()),
+                    None => SettingCommand::IntegrationList,
+                }
+            }
+            Some(url) => SettingCommand::IntegrationAdd(url.to_string()),
         },
         _ => SettingCommand::None,
     }
@@ -406,6 +618,8 @@ mod tests {
             "zero_deps",
             "api",
             "model",
+            "update",
+            "integration",
         ];
         for name in expected {
             let cmd = find(name).unwrap_or_else(|| panic!("formule manquante : {name}"));
@@ -469,9 +683,49 @@ mod tests {
             parse_setting("/model qwen/qwen2.5-coder-32b-instruct"),
             SettingCommand::Model("qwen/qwen2.5-coder-32b-instruct".to_string())
         );
-        assert_eq!(parse_setting("/model"), SettingCommand::MissingModelName);
+        assert_eq!(parse_setting("/model"), SettingCommand::ModelList);
+        assert_eq!(parse_setting("/update"), SettingCommand::Update(None));
+        assert_eq!(
+            parse_setting("/update v1.0.1"),
+            SettingCommand::Update(Some("v1.0.1".to_string()))
+        );
+        assert_eq!(parse_setting("/integration"), SettingCommand::IntegrationList);
+        assert_eq!(
+            parse_setting("/integration https://mcp.notion.com/sse"),
+            SettingCommand::IntegrationAdd("https://mcp.notion.com/sse".to_string())
+        );
+        assert_eq!(
+            parse_setting("/integration remove 2"),
+            SettingCommand::IntegrationRemove("2".to_string())
+        );
         assert_eq!(parse_setting("fais un site"), SettingCommand::None);
         assert_eq!(parse_setting(""), SettingCommand::None);
+    }
+
+    #[test]
+    fn every_formula_has_an_extra_block() {
+        for cmd in COMMANDS.iter().filter(|c| c.kind == Kind::Formula) {
+            let extra = formula_extra(cmd.name)
+                .unwrap_or_else(|| panic!("complément manquant pour {}", cmd.name));
+            assert!(extra.len() > 200, "complément trop court pour {}", cmd.name);
+        }
+    }
+
+    #[test]
+    fn integrations_are_injected_in_the_directives() {
+        use crate::config::Integration;
+        let items = vec![Integration {
+            name: "notion".to_string(),
+            url: "https://mcp.notion.com/sse".to_string(),
+        }];
+        let block = integrations_directive(&items);
+        assert!(block.contains("CONNECTEURS MCP"));
+        assert!(block.contains("https://mcp.notion.com/sse"));
+        assert!(integrations_directive(&[]).is_empty());
+
+        let help = integrations_help(&items);
+        assert!(help.contains("notion"));
+        assert!(help.contains("GitHub"), "exemples publics absents");
     }
 
     #[test]
