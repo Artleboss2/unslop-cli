@@ -250,8 +250,9 @@ fn draw_output(app: &mut App, f: &mut Frame, area: Rect) {
     let title = if app.loading {
         Span::styled(
             format!(
-                " {} Compilation via NVIDIA NIM… ",
-                SPINNER[app.spinner % SPINNER.len()]
+                " {} {}… ",
+                SPINNER[app.spinner % SPINNER.len()],
+                app.activity.as_deref().unwrap_or("Compilation NVIDIA NIM")
             ),
             Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
         )
@@ -292,8 +293,9 @@ fn draw_output(app: &mut App, f: &mut Frame, area: Rect) {
             0,
             Line::from(Span::styled(
                 format!(
-                    "{}  génération en cours ({}), patiente…",
+                    "{}  {} en cours ({}), patiente…",
                     SPINNER[app.spinner % SPINNER.len()],
+                    app.activity.as_deref().unwrap_or("Compilation"),
                     app.cfg.model_name()
                 ),
                 Style::default().fg(LIGHT),
@@ -914,8 +916,9 @@ fn draw_footer(app: &App, f: &mut Frame, area: Rect) {
         .split(area);
     let left = if app.loading {
         format!(
-            "{} thread réseau actif — l'interface reste fluide",
-            SPINNER[app.spinner % SPINNER.len()]
+            "{} {} — l'interface reste fluide",
+            SPINNER[app.spinner % SPINNER.len()],
+            app.activity.as_deref().unwrap_or("thread réseau actif")
         )
     } else {
         format!(
