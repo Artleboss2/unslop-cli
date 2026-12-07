@@ -5,7 +5,10 @@
 ; visuel Windows : fond noir, texte blanc/gris, barre de progression ASCII.
 
 #define MyAppName "Unslop"
-#define MyAppVersion "1.1.0"
+; La CI passe la version du tag : ISCC /DMyAppVersion=<version> installer/unslop.iss
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Arthur Godart"
 #define MyAppURL "https://github.com/Artleboss2/unslop-cli"
 #define MyAppExeName "unslop.exe"
