@@ -117,18 +117,25 @@ Les connecteurs actifs sont injectés dans **chaque** mega-prompt (bloc `CONTRAI
 
 ## Unslop Overlay (GUI)
 
-`unslop.exe` reste la TUI, inchangée. À côté, l'installeur Windows pose `unslop-gui.exe` : une fenêtre flottante **toujours au premier plan** (Tauri 2 + WebView2) qui sert de side chat anti-slop à côté de n'importe quelle app — ChatGPT, Claude, Cursor, un éditeur, un navigateur.
+`unslop.exe` reste la TUI, inchangée. À côté, l'installeur Windows pose `unslop-gui.exe` : un side chat anti-slop qui s'ouvre **en split screen** à côté de n'importe quelle app — ChatGPT, Claude, Cursor, un éditeur, un navigateur.
 
-Aucune app tierce n'est modifiée, patchée ni injectée : l'overlay flotte au-dessus, s'ouvre par raccourci global et se referme sans rien laisser dans le système. Il n'y a donc rien qui casse quand ChatGPT ou Claude Desktop se met à jour.
+Aucune app tierce n'est modifiée, patchée ni injectée : l'overlay flotte au-dessus et réorganise l'écran, il ne touche pas au contenu des autres logiciels.
 
 | Élément | Comportement |
 | --- | --- |
 | Raccourci global | `Ctrl+Alt+U` affiche, ramène au premier plan ou masque la fenêtre |
-| Compilation | `Ctrl+Entrée` dans le champ envoie l'idée au **même persona** que le CLI, via NVIDIA NIM |
+| Split screen | à l'affichage, la fenêtre au premier plan est réduite à gauche et Unslop s'ancre à droite sur ~34 % de la largeur (380–640 px) ; au masquage, la fenêtre déplacée retrouve sa taille et sa position |
+| Compilation | `Entrée` envoie, `Maj+Entrée` passe à la ligne ; la réponse s'écrit comme dans un chat, sans encadré |
+| Formules | l'autocomplétion des commandes est identique au CLI : `/` ouvre la liste, `↑↓` navigue, `Tab` (ou `Entrée` quand la liste est ouverte) complète |
 | Clé NIM | relit `%APPDATA%\unslop\config.json` : une clé posée avec `/api` dans le CLI est immédiatement utilisable |
-| Résultat | mega-prompt affiché tel quel, bouton **Copier** |
 | Masquer | `Échap` ou la croix — la fenêtre se masque, elle ne se ferme pas |
-| Démarrage | lancé à l'ouverture de session (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `UnslopOverlay`) pour que le raccourci réponde ; retiré à la désinstallation |
+| Démarrage | lancé à l'ouverture de session (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `UnslopOverlay`), **fenêtre masquée** tant qu'on n'appelle pas le raccourci ; retiré à la désinstallation |
+
+Le persona (`shared/persona.md`) et le catalogue de formules (`shared/commands.json`) sont partagés avec le CLI : même saisie, même mega-prompt. `shared/commands.json` est **généré** depuis `src/commands.rs`, jamais recopié : après une modification du catalogue,
+
+```bash
+rustc --edition 2021 -O -o /tmp/dump tools/dump_commands.rs && /tmp/dump > shared/commands.json
+```
 
 Le CLI n'est pas concerné : `cargo install --path .` ne construit que `unslop.exe`, et `unslop` en terminal se comporte exactement comme avant.
 
@@ -228,6 +235,8 @@ src/
 winget/            manifeste Winget prêt à soumettre (version, installer, locale)
 gui/               Unslop Overlay : fenêtre flottante Tauri 2 (src/main.rs back, ui/ front)
 shared/persona.md  persona anti-slop partagé par le CLI et l'overlay
+shared/commands.json catalogue de formules exporté depuis src/commands.rs
+tools/dump_commands.rs générateur de shared/commands.json
 installer/
 ├── unslop.iss     installeur Inno Setup : fenêtre noire uniforme, intro ASCII + sons
 ├── gen_assets.py  génération des clics de switch, de l'icône et des bitmaps noirs
