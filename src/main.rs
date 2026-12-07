@@ -319,7 +319,8 @@ impl App {
             Job::Compiled(Err(err)) => {
                 self.loading = false;
                 self.set_output(format!(
-                    "⚠ ERREUR — {err}\n\nPistes : /api <nvapi-…> pour la clé, /model <nom> pour le modèle, ou réessaie dans un instant."
+                    "⚠ ERREUR — {err}\n\nPistes : /api <nvapi-…> pour la clé, /model <nom> pour le modèle, /model {} pour revenir au défaut, ou réessaie dans un instant.",
+                    config::DEFAULT_MODEL
                 ));
                 self.toast("Échec de la compilation via NVIDIA NIM.", ToastKind::Err);
             }
@@ -533,7 +534,10 @@ fn submit(app: &mut App) {
             return;
         }
         SettingCommand::MissingModelName => {
-            app.toast("Usage : /model meta/llama-3.3-70b-instruct", ToastKind::Err);
+            app.toast(
+                "Usage : /model nvidia/nemotron-3-ultra-550b-a55b",
+                ToastKind::Err,
+            );
             return;
         }
         SettingCommand::None => {}
