@@ -52,6 +52,8 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; Unslop Overlay : side chat flottant. Nécessite `cargo build --release --manifest-path gui/Cargo.toml`.
+Source: "..\gui\target\release\unslop-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\key1.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key2.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key3.wav"; DestDir: "{tmp}"; Flags: dontcopy
@@ -64,10 +66,14 @@ Source: "assets\key_thock.wav"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\Unslop"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "Compilateur de prompts anti-slop"
+Name: "{group}\Unslop Overlay"; Filename: "{app}\unslop-gui.exe"; WorkingDir: "{app}"; Comment: "Side chat anti-slop toujours au premier plan (Ctrl+Alt+U)"
 Name: "{group}\Désinstaller Unslop"; Filename: "{uninstallexe}"
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NeedsAddPath(ExpandConstant('{app}'))
+; Overlay lancé à l'ouverture de session pour que le raccourci global réponde ;
+; retiré automatiquement à la désinstallation.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "UnslopOverlay"; ValueData: """{app}\unslop-gui.exe"""; Flags: uninsdeletevalue
 
 [Code]
 const
