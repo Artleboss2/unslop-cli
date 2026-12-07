@@ -115,6 +115,23 @@ Le téléchargement se fait dans `%TEMP%\unslop-updates\`, puis Unslop restaure 
 
 Les connecteurs actifs sont injectés dans **chaque** mega-prompt (bloc `CONTRAINTE /integration`), avec obligation de prévoir un chemin de repli quand l'un d'eux est absent.
 
+## Unslop Overlay (GUI)
+
+`unslop.exe` reste la TUI, inchangée. À côté, l'installeur Windows pose `unslop-gui.exe` : une fenêtre flottante **toujours au premier plan** (Tauri 2 + WebView2) qui sert de side chat anti-slop à côté de n'importe quelle app — ChatGPT, Claude, Cursor, un éditeur, un navigateur.
+
+Aucune app tierce n'est modifiée, patchée ni injectée : l'overlay flotte au-dessus, s'ouvre par raccourci global et se referme sans rien laisser dans le système. Il n'y a donc rien qui casse quand ChatGPT ou Claude Desktop se met à jour.
+
+| Élément | Comportement |
+| --- | --- |
+| Raccourci global | `Ctrl+Alt+U` affiche, ramène au premier plan ou masque la fenêtre |
+| Compilation | `Ctrl+Entrée` dans le champ envoie l'idée au **même persona** que le CLI, via NVIDIA NIM |
+| Clé NIM | relit `%APPDATA%\unslop\config.json` : une clé posée avec `/api` dans le CLI est immédiatement utilisable |
+| Résultat | mega-prompt affiché tel quel, bouton **Copier** |
+| Masquer | `Échap` ou la croix — la fenêtre se masque, elle ne se ferme pas |
+| Démarrage | lancé à l'ouverture de session (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `UnslopOverlay`) pour que le raccourci réponde ; retiré à la désinstallation |
+
+Le CLI n'est pas concerné : `cargo install --path .` ne construit que `unslop.exe`, et `unslop` en terminal se comporte exactement comme avant.
+
 ## Interface
 
 Palette strictement monochrome : noir, blanc, nuances de gris (le logo est en dégradé de gris graphite → blanc).
@@ -209,6 +226,8 @@ src/
 ├── update.rs      client GitHub Releases : /update, téléchargement de n'importe quelle version
 └── config.rs      config.json : chargement, connecteurs MCP, migration des modèles retirés, écriture atomique
 winget/            manifeste Winget prêt à soumettre (version, installer, locale)
+gui/               Unslop Overlay : fenêtre flottante Tauri 2 (src/main.rs back, ui/ front)
+shared/persona.md  persona anti-slop partagé par le CLI et l'overlay
 installer/
 ├── unslop.iss     installeur Inno Setup : fenêtre noire uniforme, intro ASCII + sons
 ├── gen_assets.py  génération des clics de switch, de l'icône et des bitmaps noirs
@@ -242,6 +261,8 @@ cargo build --release
 
 ```bash
 python installer/gen_assets.py                      # clics WAV, icône, bitmaps noirs
+cargo build --release                               # unslop.exe (CLI)
+cargo build --release --manifest-path gui/Cargo.toml # unslop-gui.exe (overlay)
 iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.1.0.exe
 ```
 

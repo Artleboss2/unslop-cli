@@ -54,6 +54,11 @@ jobs:
       - name: Build binary
         run: cargo build --release
 
+      # L'installeur embarque les deux binaires : unslop.exe (CLI, inchangé) et
+      # unslop-gui.exe (overlay toujours au premier plan).
+      - name: Build overlay (GUI)
+        run: cargo build --release --manifest-path gui/Cargo.toml
+
       - name: Locate Inno Setup compiler
         id: iscc
         shell: bash
