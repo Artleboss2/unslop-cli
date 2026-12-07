@@ -1,11 +1,10 @@
 :root {
-  --bg: #0a0a0a;
-  --bg-raised: #141414;
-  --line: #262626;
-  --line-strong: #3d3d3d;
-  --fg: #f2f2f2;
-  --muted: #8c8c8c;
-  --faint: #585858;
+  --bg: #0b0b0c;
+  --bg-soft: #17171a;
+  --line: #2a2a2e;
+  --fg: #ededf0;
+  --muted: #9a9aa2;
+  --faint: #6a6a72;
 }
 
 * {
@@ -19,165 +18,319 @@ body {
   height: 100%;
   background: transparent;
   color: var(--fg);
-  font-family: Consolas, "Cascadia Mono", monospace;
-  font-size: 13px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
   overflow: hidden;
   user-select: none;
 }
 
-.panel {
+.app {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   height: 100%;
-  padding: 12px;
   background: var(--bg);
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   overflow: hidden;
 }
 
 .bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--line);
   cursor: grab;
 }
 
 .brand {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.2em;
 }
 
-.hint {
+.model {
   margin-left: auto;
   color: var(--faint);
   font-size: 11px;
+  max-width: 55%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .icon {
   width: 22px;
   height: 22px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
 }
 
 .icon:hover {
-  color: var(--fg);
-  border-color: var(--line-strong);
-}
-
-.status {
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.status[data-missing="true"] {
+  background: var(--bg-soft);
   color: var(--fg);
 }
 
-.idea {
-  width: 100%;
-  min-height: 72px;
-  padding: 8px;
-  resize: vertical;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg-raised);
-  color: var(--fg);
-  font: inherit;
-  line-height: 1.45;
-  user-select: text;
-}
+/* --------------------------------- Fil ---------------------------------- */
 
-.idea:focus {
-  outline: none;
-  border-color: var(--line-strong);
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-button.primary,
-button.ghost {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font: inherit;
-  cursor: pointer;
-}
-
-button.primary {
-  border: 1px solid var(--fg);
-  background: var(--fg);
-  color: #0a0a0a;
-  font-weight: 700;
-}
-
-button.primary:disabled {
-  border-color: var(--line-strong);
-  background: var(--line-strong);
-  color: var(--faint);
-  cursor: default;
-}
-
-button.ghost {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--fg);
-}
-
-button.ghost:disabled {
-  color: var(--faint);
-  cursor: default;
-}
-
-button.ghost:hover:not(:disabled) {
-  border-color: var(--line-strong);
-}
-
-.output {
+.thread {
   flex: 1;
   min-height: 0;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg-raised);
-  overflow: auto;
+  overflow-y: auto;
+  padding: 18px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.thread::-webkit-scrollbar {
+  width: 8px;
+}
+
+.thread::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+
+.intro {
+  margin: auto 0;
+  padding: 8px 2px;
+}
+
+.intro-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.intro-text {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  background: var(--bg-soft);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.msg {
   user-select: text;
+  line-height: 1.6;
+  animation: rise 140ms ease-out;
 }
 
-.output .empty {
-  color: var(--faint);
-  line-height: 1.5;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
-.output .loading {
+.msg.user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Réponse de l'IA : du texte qui coule, aucun cadre. */
+.msg.assistant {
+  max-width: 100%;
+}
+
+.msg.assistant .body p {
+  margin: 0 0 10px;
+}
+
+.msg.assistant .body p:last-child {
+  margin-bottom: 0;
+}
+
+.msg.assistant .body h4 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
-.output .error {
-  color: var(--fg);
-  border-left: 2px solid var(--line-strong);
-  padding-left: 8px;
-  line-height: 1.5;
-  white-space: pre-wrap;
+.msg.assistant .body h4:first-child {
+  margin-top: 0;
 }
 
-.output .result {
-  font: inherit;
+.msg.assistant .body ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.msg.assistant .body li {
+  margin: 3px 0;
+}
+
+.msg.assistant .body .code {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-x: auto;
+}
+
+.msg.assistant.error .body {
+  color: var(--fg);
+  white-space: pre-wrap;
+  border-left: 2px solid var(--line);
+  padding-left: 10px;
+}
+
+.msg.pending .body {
+  color: var(--faint);
+}
+
+.copy {
+  margin-top: 8px;
+  padding: 3px 9px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--fg);
+}
+
+/* ------------------------------- Composeur -------------------------------- */
+
+.composer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-soft);
+}
+
+.field:focus-within {
+  border-color: #3d3d44;
+}
+
+#idea {
+  flex: 1;
+  max-height: 160px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  user-select: text;
+}
+
+.send {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 10px;
+  background: var(--fg);
+  color: #0b0b0c;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: none;
+}
+
+.send:disabled {
+  background: var(--line);
+  color: var(--faint);
+  cursor: default;
+}
+
+.footnote {
+  margin-top: 7px;
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* ---------------------------- Autocomplétion ------------------------------ */
+
+.autofill {
+  margin-bottom: 8px;
+  max-height: 216px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  padding: 4px;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.entry.active {
+  background: #24242a;
+}
+
+.entry-name {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+}
+
+.entry-kind {
+  color: var(--faint);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.entry-desc {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

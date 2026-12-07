@@ -7,33 +7,37 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <main class="panel">
+    <main class="app">
       <header class="bar" data-tauri-drag-region>
         <span class="brand" data-tauri-drag-region>UNSLOP</span>
-        <span class="hint" data-tauri-drag-region>Ctrl+Alt+U</span>
+        <span id="model" class="model" data-tauri-drag-region></span>
         <button id="hide" class="icon" title="Masquer (Échap)" aria-label="Masquer">×</button>
       </header>
 
-      <p id="status" class="status">Lecture de la configuration…</p>
-
-      <textarea
-        id="idea"
-        class="idea"
-        rows="3"
-        spellcheck="false"
-        placeholder="/web /godmode  site vitrine pour un studio d'architecture à Lyon"
-      ></textarea>
-
-      <div class="actions">
-        <button id="compile" class="primary">Compiler</button>
-        <button id="copy" class="ghost" disabled>Copier</button>
-      </div>
-
-      <section id="output" class="output" aria-live="polite">
-        <p class="empty">
-          Le mega-prompt compilé apparaîtra ici. Ctrl+Entrée pour compiler, Échap pour masquer.
-        </p>
+      <section id="thread" class="thread" aria-live="polite">
+        <div class="intro">
+          <p class="intro-title">Unslop</p>
+          <p class="intro-text">
+            Décris une idée. Ajoute des formules avec <code>/</code> — <code>/web</code>,
+            <code>/godmode</code>, <code>/desktop_app</code>… le mega-prompt s'écrit ici, à côté de ton app.
+          </p>
+        </div>
       </section>
+
+      <footer class="composer">
+        <div id="autofill" class="autofill" hidden></div>
+        <div class="field">
+          <textarea
+            id="idea"
+            rows="1"
+            spellcheck="false"
+            placeholder="Écris ton idée…"
+            aria-label="Idée à compiler"
+          ></textarea>
+          <button id="send" class="send" aria-label="Envoyer">↑</button>
+        </div>
+        <p id="footnote" class="footnote">Entrée envoie · Maj+Entrée nouvelle ligne · Tab complète</p>
+      </footer>
     </main>
     <script src="app.js"></script>
   </body>
