@@ -8,10 +8,19 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_MODEL: &str = "meta/llama-3.3-70b-instruct";
+pub const DEFAULT_MODEL: &str = "nvidia/nemotron-3-ultra-550b-a55b";
 pub const DEFAULT_ENDPOINT: &str = "https://integrate.api.nvidia.com/v1/chat/completions";
 pub const APP_DIR: &str = "unslop";
 pub const CONFIG_FILE: &str = "config.json";
+
+/// Modèles retirés du catalogue NVIDIA NIM : une configuration qui les
+/// référence encore est migrée automatiquement vers `DEFAULT_MODEL`.
+pub const RETIRED_MODELS: &[&str] = &[
+    "meta/llama-3.3-70b-instruct",
+    "meta/llama-3.1-405b-instruct",
+    "qwen/qwen2.5-coder-32b-instruct",
+    "mistralai/mistral-large-2-instruct",
+];
 
 /// Configuration persistante de l'outil.
 ///
@@ -114,7 +123,13 @@ impl Config {
 
         match fs::read_to_string(path) {
             Ok(raw) => match serde_json::from_str::<Config>(&raw) {
-                Ok(cfg) => (cfg, None),
+                Ok(mut cfg) => {
+                    if let Some(warning) = cfg.migrate_retired_model() {
+                        let _ = cfg.save_to(path);
+                        return (cfg, Some(warning));
+                    }
+                    (cfg, None)
+                }
                 Err(e) => {
                     let cfg = Self::default();
                     let warning = match cfg.save_to(path) {
@@ -131,6 +146,22 @@ impl Config {
                 Some(format!("Lecture de config.json impossible : {e}")),
             ),
         }
+    }
+
+    /// Remplace un modèle retiré du catalogue par le modèle par défaut.
+    /// Retourne un message d'avertissement quand une migration a eu lieu.
+    pub fn migrate_retired_model(&mut self) -> Option<String> {
+        let current = self.model.trim().to_string();
+        let retired = RETIRED_MODELS
+            .iter()
+            .any(|m| m.eq_ignore_ascii_case(&current));
+        if !retired {
+            return None;
+        }
+        self.model = DEFAULT_MODEL.to_string();
+        Some(format!(
+            "Modèle « {current} » retiré par NVIDIA → basculé sur {DEFAULT_MODEL}."
+        ))
     }
 
     /// Sauvegarde atomique dans le fichier standard.
@@ -209,7 +240,7 @@ mod tests {
         let path = temp_config_path("roundtrip");
         let mut cfg = Config::default();
         cfg.api_key = "nvapi-test-1234-abcd".to_string();
-        cfg.model = "qwen/qwen2.5-coder-32b-instruct".to_string();
+        cfg.model = "minimaxai/minimax-m3.1-flash".to_string();
         cfg.save_to(&path).expect("la sauvegarde doit réussir");
 
         let raw = fs::read_to_string(&path).expect("le fichier doit exister");
@@ -220,6 +251,7 @@ mod tests {
         assert_eq!(loaded, cfg);
         assert!(loaded.connected());
         assert_eq!(loaded.api_key.len(), 20);
+        assert_eq!(loaded.model, "minimaxai/minimax-m3.1-flash");
 
         // Aucun fichier temporaire ne doit rester après une sauvegarde atomique.
         assert!(!path.with_extension("json.tmp").exists());
@@ -256,6 +288,34 @@ mod tests {
         assert_eq!(cfg.endpoint, DEFAULT_ENDPOINT);
 
         let _ = fs::remove_dir_all(path.parent().unwrap_or(Path::new(".")));
+    }
+
+    #[test]
+    fn retired_model_is_migrated_and_persisted() {
+        let path = temp_config_path("migrate");
+        let mut cfg = Config::default();
+        cfg.model = "meta/llama-3.3-70b-instruct".to_string();
+        cfg.api_key = "nvapi-keepme".to_string();
+        cfg.save_to(&path).expect("sauvegarde initiale");
+
+        let (loaded, warning) = Config::load_or_create(&path);
+        assert_eq!(loaded.model, DEFAULT_MODEL);
+        assert_eq!(loaded.api_key, "nvapi-keepme", "la clé doit survivre à la migration");
+        assert!(warning.unwrap_or_default().contains("retiré"));
+
+        // La migration est écrite sur le disque, pas seulement en mémoire.
+        let raw = fs::read_to_string(&path).expect("fichier lisible");
+        assert!(raw.contains(DEFAULT_MODEL));
+        assert!(!raw.contains("llama-3.3-70b"));
+
+        let _ = fs::remove_dir_all(path.parent().unwrap_or(Path::new(".")));
+    }
+
+    #[test]
+    fn current_model_is_left_untouched() {
+        let mut cfg = Config::default();
+        assert!(cfg.migrate_retired_model().is_none());
+        assert_eq!(cfg.model, DEFAULT_MODEL);
     }
 
     #[test]
