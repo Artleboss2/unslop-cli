@@ -1191,7 +1191,7 @@ checksum = "1fc81956842c57dac11422a97c3b8195a1ff727f06e85c84ed2e8aa277c9a0fd"
 
 [[package]]
 name = "unslop"
-version = "1.0.0"
+version = "1.0.2"
 dependencies = [
  "arboard",
  "crossterm",
