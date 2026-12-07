@@ -9,7 +9,7 @@ mod nim_client;
 mod ui;
 mod update;
 
-use std::io::{self, Stdout};
+use std::io::{self, IsTerminal, Stdout};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -427,6 +427,10 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) {
 }
 
 fn main() {
+    if let Some(code) = handle_cli_args() {
+        std::process::exit(code);
+    }
+
     let (cfg, warning) = Config::load();
     let (tx, rx) = mpsc::channel();
     let mut app = App::new(cfg, Config::path_display(), tx, rx);
@@ -452,6 +456,57 @@ fn main() {
     if let Err(e) = result {
         eprintln!("Erreur terminal : {e}");
     }
+}
+
+/// Traite les arguments et le contexte non interactif avant d'ouvrir la TUI.
+///
+/// La validation winget lance l'exécutable installé **sans argument** et attend
+/// un code de sortie rapide : sans terminal, Unslop affiche l'aide et sort en 0
+/// au lieu d'attendre des touches indéfiniment.
+fn handle_cli_args() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--version") | Some("-V") => {
+            println!("unslop {}", update::CURRENT_VERSION);
+            return Some(0);
+        }
+        Some("--help") | Some("-h") => {
+            print_help();
+            return Some(0);
+        }
+        Some(other) => {
+            eprintln!("Option inconnue : {other}\n");
+            print_help();
+            return Some(2);
+        }
+        None => {}
+    }
+
+    if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
+        println!(
+            "unslop {} — interface interactive : lance `unslop` dans un terminal, ou `unslop --help`.",
+            update::CURRENT_VERSION
+        );
+        return Some(0);
+    }
+
+    None
+}
+
+fn print_help() {
+    println!(
+        "Unslop {} — compilateur de prompts anti-slop (TUI + NVIDIA NIM)\n",
+        update::CURRENT_VERSION
+    );
+    println!("USAGE");
+    println!("  unslop              ouvre l'interface interactive");
+    println!("  unslop --version    affiche la version");
+    println!("  unslop --help       affiche cette aide\n");
+    println!("COMMANDES");
+    for cmd in commands::all() {
+        println!("  /{:<17} {}", cmd.name, cmd.description);
+    }
+    println!("\nCONFIGURATION : %APPDATA%\\unslop\\config.json (Windows), ~/.config/unslop/config.json ailleurs");
 }
 
 /// Lance l'installeur téléchargé après la fermeture de la TUI. Le délai de

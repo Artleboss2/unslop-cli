@@ -7,7 +7,7 @@
 #define MyAppName "Unslop"
 ; La CI passe la version du tag : ISCC /DMyAppVersion=<version> installer/unslop.iss
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 #define MyAppPublisher "Arthur Godart"
 #define MyAppURL "https://github.com/Artleboss2/unslop-cli"
@@ -17,7 +17,11 @@
 AppId={{A7F3C1E2-5B94-4D18-9E20-6C1B7D3A9F45}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+; Nom affiché dans Applications et fonctionnalités / winget : sans numéro de
+; version (le versionnage est une colonne à part), sinon winget ne reconnaît
+; pas le paquet installé sous son identité Artleboss2.Unslop.
+AppVerName={#MyAppName}
+UninstallDisplayName={#MyAppName}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
