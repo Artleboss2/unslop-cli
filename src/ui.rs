@@ -720,6 +720,15 @@ fn tokenize(spans: &[Span<'static>]) -> Vec<(String, Style)> {
     tokens
 }
 
+/// Ponctuation qui se colle au mot précédent au lieu d'être précédée d'une
+/// espace (le Markdown produit souvent un lien suivi d'un point).
+fn starts_with_punctuation(word: &str) -> bool {
+    matches!(
+        word.chars().next(),
+        Some('.' | ',' | ';' | ':' | '!' | '?' | ')' | '»' | '…' | '%')
+    )
+}
+
 /// Recompose les mots en lignes de largeur bornée, avec préfixe (puce,
 /// numéro, barre de citation) répété en retrait sur les lignes suivantes.
 fn wrap_words(
@@ -764,13 +773,13 @@ fn wrap_words(
 
     for (word, style) in pieces {
         let count = word.chars().count();
-        let space = usize::from(len > prefix_len);
+        let space = usize::from(len > prefix_len && !starts_with_punctuation(&word));
         if len + space + count > width && len > prefix_len {
             out.push(Line::from(std::mem::take(&mut spans)));
             spans.push(Span::raw(indent.clone()));
             len = prefix_len;
         }
-        let space = usize::from(len > prefix_len);
+        let space = usize::from(len > prefix_len && !starts_with_punctuation(&word));
         if space == 1 {
             spans.push(Span::raw(" "));
             len += 1;
@@ -1094,6 +1103,15 @@ mod tests {
         assert!(joined.contains("Nom") && joined.contains("Valeur") && joined.contains("alpha"));
         assert!(!joined.contains("---"), "ligne de séparation de table laissée visible");
         assert!(!joined.contains('|'), "pipes de table laissés visibles");
+    }
+
+    #[test]
+    fn punctuation_sticks_to_the_previous_word() {
+        let lines = render_markdown("Un lien [ici](https://exemple.fr).", 80);
+        let text = flatten(&lines).join("");
+        assert!(!text.contains(" ."), "espace avant le point : {text}");
+        assert!(text.contains('‹') && text.contains("https://exemple.fr"));
+        assert!(!text.contains('['), "crochets de lien laissés visibles");
     }
 
     #[test]
