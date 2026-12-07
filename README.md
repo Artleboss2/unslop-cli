@@ -25,7 +25,7 @@ Les LLM produisent du code « générique » : dégradés violet/bleu, grilles d
 
 ### Installeur Windows (recommandé)
 
-Télécharge `Unslop-Setup-1.0.2.exe` depuis les [releases](https://github.com/Artleboss2/unslop-cli/releases), lance-le.
+Télécharge `Unslop-Setup-1.2.0.exe` depuis les [releases](https://github.com/Artleboss2/unslop-cli/releases), lance-le.
 
 Une seule fenêtre noire, uniforme, à l'horizontale : « Unslop » s'écrit en ASCII lettre par lettre avec des clics de switch mécanique, puis chaque lettre passe du gris au blanc au rythme de la progression (barre en blocs ASCII, elle aussi monochrome).
 
@@ -33,10 +33,10 @@ Une seule fenêtre noire, uniforme, à l'horizontale : « Unslop » s'écrit en 
 
 ### Winget (Windows)
 
-Le manifeste est prêt dans le dépôt (`winget/manifests/a/Artleboss2/Unslop/1.0.2`) :
+Le manifeste est prêt dans le dépôt (`winget/manifests/a/Artleboss2/Unslop/1.2.0`) :
 
 ```bash
-winget install --manifest winget/manifests/a/Artleboss2/Unslop/1.0.2
+winget install --manifest winget/manifests/a/Artleboss2/Unslop/1.2.0
 ```
 
 Une fois le paquet accepté dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) :
@@ -62,6 +62,8 @@ cargo build --release
 ```bash
 cargo install --path .
 ```
+
+`unslop --version` et `unslop --help` répondent sans ouvrir l'interface ; lancé sans terminal interactif, Unslop affiche son aide et sort immédiatement (scripts, CI, validation winget).
 
 ## Démarrage rapide
 
