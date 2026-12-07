@@ -22,6 +22,15 @@ pub const RETIRED_MODELS: &[&str] = &[
     "mistralai/mistral-large-2-instruct",
 ];
 
+/// Connecteur MCP enregistré localement et injecté dans les mega-prompts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Integration {
+    /// Nom court déduit de l'URL (`github`, `notion`…).
+    pub name: String,
+    /// URL complète du serveur MCP.
+    pub url: String,
+}
+
 /// Configuration persistante de l'outil.
 ///
 /// Tous les champs sont `#[serde(default)]` : un fichier partiel ou ancien
@@ -34,6 +43,7 @@ pub struct Config {
     pub endpoint: String,
     pub temperature: f32,
     pub max_tokens: u32,
+    pub integrations: Vec<Integration>,
 }
 
 impl Default for Config {
@@ -44,8 +54,59 @@ impl Default for Config {
             endpoint: DEFAULT_ENDPOINT.to_string(),
             temperature: 0.4,
             max_tokens: 4096,
+            integrations: Vec::new(),
         }
     }
+}
+
+/// Valide une URL de serveur MCP et en déduit un nom lisible.
+pub fn integration_from_url(raw: &str) -> Result<Integration, String> {
+    let url = raw.trim();
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err("URL MCP invalide : elle doit commencer par http:// ou https://.".to_string());
+    }
+    if url.chars().any(char::is_whitespace) {
+        return Err("URL MCP invalide : aucun espace autorisé.".to_string());
+    }
+    let rest = url
+        .find("://")
+        .map(|i| &url[i + 3..])
+        .unwrap_or(url);
+    let host = rest.split('/').next().unwrap_or("").split(':').next().unwrap_or("");
+    if host.is_empty() {
+        return Err("URL MCP invalide : hôte manquant.".to_string());
+    }
+
+    let segments: Vec<&str> = rest
+        .split('/')
+        .skip(1)
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    let name = segments
+        .iter()
+        .rev()
+        .find_map(|segment| {
+            let clean = segment
+                .split(['?', '#'])
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('/');
+            if clean.is_empty()
+                || clean.eq_ignore_ascii_case("sse")
+                || clean.eq_ignore_ascii_case("mcp")
+            {
+                None
+            } else {
+                Some(clean.to_string())
+            }
+        })
+        .unwrap_or_else(|| host.trim_start_matches("www.").to_string());
+
+    Ok(Integration {
+        name,
+        url: url.to_string(),
+    })
 }
 
 impl Config {
@@ -162,6 +223,43 @@ impl Config {
         Some(format!(
             "Modèle « {current} » retiré par NVIDIA → basculé sur {DEFAULT_MODEL}."
         ))
+    }
+
+    /// Ajoute un connecteur MCP validé (refuse les doublons d'URL).
+    pub fn add_integration(&mut self, raw_url: &str) -> Result<Integration, String> {
+        let item = integration_from_url(raw_url)?;
+        if self
+            .integrations
+            .iter()
+            .any(|existing| existing.url.eq_ignore_ascii_case(&item.url))
+        {
+            return Err(format!("Connecteur déjà enregistré : {}.", item.url));
+        }
+        self.integrations.push(item.clone());
+        Ok(item)
+    }
+
+    /// Retire un connecteur par numéro (1-based), nom ou URL.
+    pub fn remove_integration(&mut self, key: &str) -> Result<Integration, String> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err("Précise le connecteur : /integration remove <n°|nom|url>.".to_string());
+        }
+        let position = if let Ok(index) = key.parse::<usize>() {
+            if index >= 1 && index <= self.integrations.len() {
+                Some(index - 1)
+            } else {
+                None
+            }
+        } else {
+            self.integrations.iter().position(|existing| {
+                existing.name.eq_ignore_ascii_case(key) || existing.url.eq_ignore_ascii_case(key)
+            })
+        };
+        match position {
+            Some(index) => Ok(self.integrations.remove(index)),
+            None => Err(format!("Aucun connecteur « {key} » (voir /integration).")),
+        }
     }
 
     /// Sauvegarde atomique dans le fichier standard.
@@ -316,6 +414,55 @@ mod tests {
         let mut cfg = Config::default();
         assert!(cfg.migrate_retired_model().is_none());
         assert_eq!(cfg.model, DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn integration_urls_are_validated_and_named() {
+        let item = integration_from_url("https://mcp.notion.com/sse").expect("URL valide");
+        assert_eq!(item.name, "mcp.notion.com");
+        assert_eq!(item.url, "https://mcp.notion.com/sse");
+
+        let named = integration_from_url("https://api.githubcopilot.com/mcp/").expect("URL valide");
+        assert_eq!(named.name, "api.githubcopilot.com");
+
+        let local = integration_from_url("http://localhost:8000/filesystem").expect("URL locale");
+        assert_eq!(local.name, "filesystem");
+
+        assert!(integration_from_url("mcp.notion.com/sse").is_err());
+        assert!(integration_from_url("https://").is_err());
+        assert!(integration_from_url("https://exemple.fr/a b").is_err());
+    }
+
+    #[test]
+    fn integrations_add_and_remove() {
+        let mut cfg = Config::default();
+        cfg.add_integration("https://mcp.notion.com/sse").expect("ajout");
+        cfg.add_integration("http://localhost:8000/filesystem").expect("ajout");
+        assert_eq!(cfg.integrations.len(), 2);
+        assert!(cfg.add_integration("https://mcp.notion.com/sse").is_err(), "doublon accepté");
+
+        let removed = cfg.remove_integration("1").expect("retrait par numéro");
+        assert_eq!(removed.name, "mcp.notion.com");
+        assert_eq!(cfg.integrations.len(), 1);
+
+        cfg.add_integration("https://mcp.linear.app/sse").expect("ajout");
+        let by_name = cfg.remove_integration("filesystem").expect("retrait par nom");
+        assert_eq!(by_name.url, "http://localhost:8000/filesystem");
+        assert!(cfg.remove_integration("inconnu").is_err());
+    }
+
+    #[test]
+    fn missing_integration_field_stays_compatible() {
+        let path = temp_config_path("integrations");
+        fs::create_dir_all(path.parent().expect("parent")).expect("dossier temporaire");
+        fs::write(&path, r#"{"api_key":"nvapi-x","model":"m"}"#).expect("fixture");
+
+        let (cfg, warning) = Config::load_or_create(&path);
+        assert!(warning.is_none());
+        assert!(cfg.integrations.is_empty());
+        assert_eq!(cfg.api_key, "nvapi-x");
+
+        let _ = fs::remove_dir_all(path.parent().unwrap_or(Path::new(".")));
     }
 
     #[test]
