@@ -5,7 +5,7 @@
 ; visuel Windows : fond noir, texte blanc/gris, barre de progression ASCII.
 
 #define MyAppName "Unslop"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "Arthur Godart"
 #define MyAppURL "https://github.com/Artleboss2/unslop-cli"
 #define MyAppExeName "unslop.exe"
