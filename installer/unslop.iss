@@ -1,12 +1,13 @@
 ﻿; Unslop — installeur Windows (Inno Setup 6)
-; Interface custom : « Unslop » en ASCII sur fond noir, écrit caractère par
-; caractère avec des clics de clavier mécaniques, puis les lettres s'allument
-; (gris -> blanc) au fur et à mesure de la progression.
+; Une seule surface noire uniforme : « Unslop » en ASCII s'écrit lettre par
+; lettre avec des clics de switch mécanique, puis les lettres passent du gris
+; au blanc au rythme de la progression. Aucune boîte, aucun cadre, aucun
+; visuel Windows : fond noir, texte blanc/gris, barre de progression ASCII.
 
 #define MyAppName "Unslop"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Arthur Godart"
-#define MyAppURL "https://github.com/Artleboss2/unslop"
+#define MyAppURL "https://github.com/Artleboss2/unslop-cli"
 #define MyAppExeName "unslop.exe"
 
 [Setup]
@@ -26,7 +27,8 @@ DefaultDirName={autopf}\Unslop
 DefaultGroupName=Unslop
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
-LicenseFile=..\LICENSE
+DisableReadyPage=yes
+DisableDirPage=yes
 OutputDir=..\dist
 OutputBaseFilename=Unslop-Setup-{#MyAppVersion}
 SetupIconFile=assets\unslop.ico
@@ -45,9 +47,6 @@ ChangesEnvironment=yes
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Raccourcis :"; Flags: unchecked
-
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\key1.wav"; DestDir: "{tmp}"; Flags: dontcopy
@@ -55,15 +54,14 @@ Source: "assets\key2.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key3.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key4.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key5.wav"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "assets\key6.wav"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "assets\key7.wav"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "assets\key8.wav"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "assets\key_thock.wav"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\Unslop"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "Compilateur de prompts anti-slop"
 Name: "{group}\Désinstaller Unslop"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Unslop"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-
-[Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Lancer Unslop dans un terminal"; Flags: postinstall nowait skipifsilent unchecked
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NeedsAddPath(ExpandConstant('{app}'))
@@ -73,21 +71,25 @@ const
   SND_ASYNC = $0001;
   SND_NODEFAULT = $0002;
   SND_FILENAME = $00020000;
-  WM_SETTINGCHANGE = $001A;
-  ART_FONT_SIZE = 12;
-  GREY = $00303030;
-  LETTER_COUNT = 6;
+  DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
   TIMER_TYPING = 1;
   TIMER_PROGRESS = 2;
+  LETTER_COUNT = 6;
+  BAR_CELLS = 44;
+  GREY = $00585858;
+  DIM = $008C8C8C;
+  FAINT = $00484848;
+  SOUND_VARIANTS = 8;
 
 var
   IntroPage: TWizardPage;
   BlackPanel: TPanel;
+  TitleLine: TNewStaticText;
   StatusLine: TNewStaticText;
   StatusSub: TNewStaticText;
   HintLine: TNewStaticText;
-  CaptionLabel: TNewStaticText;
-  Progress: TNewProgressBar;
+  BarLine: TNewStaticText;
+  PercentLine: TNewStaticText;
   TypingCallback, ProgressCallback: Longword;
   TypedLetters: Integer;
   LitLetters: Integer;
@@ -97,9 +99,9 @@ var
   CellH: Integer;
   ArtLeft: Integer;
   ArtTop: Integer;
+  ArtFontSize: Integer;
   SoundReady: Boolean;
   ArtBuilt: Boolean;
-  Animating: Boolean;
 
 function sndPlaySoundW(pszSound: String; fdwSound: Cardinal): LongBool;
   external 'sndPlaySoundW@winmm.dll stdcall';
@@ -107,6 +109,11 @@ function SetTimer(hWnd: Longword; nIDEvent, uElapse, lpTimerFunc: Longword): Lon
   external 'SetTimer@user32.dll stdcall';
 function KillTimer(hWnd: Longword; nIDEvent: Longword): BOOL;
   external 'KillTimer@user32.dll stdcall';
+function DwmSetWindowAttribute(hwnd: Longword; attr: Cardinal; var value: Cardinal;
+  size: Cardinal): Longint;
+  external 'DwmSetWindowAttribute@dwmapi.dll stdcall';
+
+(* ------------------------------ Art ASCII ------------------------------- *)
 
 function LetterColumn(Index: Integer): Integer;
 begin
@@ -158,7 +165,8 @@ begin
     Result := Art;
 end;
 
-function MakeLabel(ACaption: String; ALeft, ATop, AWidth: Integer; AColor: TColor): TNewStaticText;
+function MakeLabel(ACaption: String; ALeft, ATop, AWidth, AHeight: Integer;
+  AColor: TColor): TNewStaticText;
 var
   LabelControl: TNewStaticText;
 begin
@@ -169,13 +177,52 @@ begin
   LabelControl.Left := ALeft;
   LabelControl.Top := ATop;
   LabelControl.Width := AWidth;
-  LabelControl.Height := CellH + 3;
+  LabelControl.Height := AHeight;
   LabelControl.Font.Name := 'Consolas';
-  LabelControl.Font.Size := ART_FONT_SIZE;
+  LabelControl.Font.Size := ArtFontSize;
   LabelControl.Font.Style := [fsBold];
   LabelControl.Font.Color := AColor;
   Result := LabelControl;
 end;
+
+function MeasureCellWidth(Size: Integer): Integer;
+var
+  Ruler: TNewStaticText;
+begin
+  Ruler := TNewStaticText.Create(WizardForm);
+  Ruler.Parent := BlackPanel;
+  Ruler.Caption := 'MMMMMMMMMM';
+  Ruler.Font.Name := 'Consolas';
+  Ruler.Font.Size := Size;
+  Ruler.Font.Style := [fsBold];
+  Ruler.AutoSize := True;
+  Result := Ruler.Width div 10;
+  Ruler.Visible := False;
+  if Result < 5 then
+    Result := 8;
+end;
+
+procedure DrawGreyLetter(Index: Integer);
+var
+  Row, Col: Integer;
+begin
+  Col := LetterColumn(Index);
+  for Row := 0 to 5 do
+    MakeLabel(Segment(Index, Row), ArtLeft + Col * CellW, ArtTop + Row * CellH,
+      LetterWidth(Index) * CellW + 2, CellH + 3, GREY);
+end;
+
+procedure DrawWhiteLetter(Index: Integer);
+var
+  Row, Col: Integer;
+begin
+  Col := LetterColumn(Index);
+  for Row := 0 to 5 do
+    MakeLabel(Segment(Index, Row), ArtLeft + Col * CellW, ArtTop + Row * CellH,
+      LetterWidth(Index) * CellW + 2, CellH + 3, clWhite);
+end;
+
+(* ------------------------------- Sons ----------------------------------- *)
 
 procedure PlayClick(IsThock: Boolean);
 var
@@ -188,48 +235,61 @@ begin
     Path := ExpandConstant('{tmp}\key_thock.wav')
   else
   begin
-    Index := (ClickIndex mod 5) + 1;
+    Index := (ClickIndex mod SOUND_VARIANTS) + 1;
     ClickIndex := ClickIndex + 1;
     Path := ExpandConstant('{tmp}\key' + IntToStr(Index) + '.wav');
   end;
   sndPlaySoundW(Path, SND_ASYNC or SND_FILENAME or SND_NODEFAULT);
 end;
 
-function MeasureCellWidth: Integer;
+(* ---------------------------- Progression ------------------------------- *)
+
+procedure RenderBar;
 var
-  Ruler: TNewStaticText;
+  Filled, I: Integer;
+  Text: String;
 begin
-  Ruler := TNewStaticText.Create(WizardForm);
-  Ruler.Parent := BlackPanel;
-  Ruler.Caption := 'MMMMMMMMMM';
-  Ruler.AutoSize := True;
-  Ruler.Font.Name := 'Consolas';
-  Ruler.Font.Size := ART_FONT_SIZE;
-  Ruler.Font.Style := [fsBold];
-  Ruler.Visible := False;
-  Result := Ruler.Width div 10;
-  if Result < 6 then
-    Result := 9;
+  Filled := ProgressPct * BAR_CELLS div 100;
+  Text := '';
+  for I := 1 to BAR_CELLS do
+  begin
+    if I <= Filled then
+      Text := Text + '█'
+    else
+      Text := Text + '░';
+  end;
+  BarLine.Caption := '[' + Text + ']';
+  PercentLine.Caption := IntToStr(ProgressPct) + ' %';
 end;
 
 procedure StopTimers;
 begin
-  if TypingCallback <> 0 then
-    KillTimer(0, TIMER_TYPING);
-  if ProgressCallback <> 0 then
-    KillTimer(0, TIMER_PROGRESS);
-  Animating := False;
+  KillTimer(0, TIMER_TYPING);
+  KillTimer(0, TIMER_PROGRESS);
 end;
 
 procedure LightLetter(Index: Integer);
-var
-  Row, Col: Integer;
 begin
-  Col := LetterColumn(Index);
-  for Row := 0 to 5 do
-    MakeLabel(Segment(Index, Row), ArtLeft + Col * CellW, ArtTop + Row * CellH,
-      LetterWidth(Index) * CellW + 2, clWhite);
+  DrawWhiteLetter(Index);
   PlayClick(True);
+end;
+
+procedure FinishArt;
+begin
+  StopTimers;
+  while TypedLetters < LETTER_COUNT do
+  begin
+    DrawGreyLetter(TypedLetters);
+    TypedLetters := TypedLetters + 1;
+  end;
+  while LitLetters < LETTER_COUNT do
+  begin
+    DrawWhiteLetter(LitLetters);
+    LitLetters := LitLetters + 1;
+  end;
+  ProgressPct := 100;
+  RenderBar;
+  ArtBuilt := True;
 end;
 
 procedure StartTyping;
@@ -238,9 +298,8 @@ begin
   TypedLetters := 0;
   LitLetters := 0;
   ProgressPct := 0;
-  Progress.Position := 0;
-  Animating := True;
-  SetTimer(0, TIMER_TYPING, 230, TypingCallback);
+  RenderBar;
+  SetTimer(0, TIMER_TYPING, 250, TypingCallback);
 end;
 
 procedure StartProgress;
@@ -250,12 +309,8 @@ begin
 end;
 
 procedure TypingTick;
-var
-  Row: Integer;
 begin
-  if BlackPanel = nil then
-    Exit;
-  if not BlackPanel.Visible then
+  if (BlackPanel = nil) or (not BlackPanel.Visible) then
   begin
     StopTimers;
     Exit;
@@ -263,25 +318,19 @@ begin
 
   if TypedLetters >= LETTER_COUNT then
   begin
-    StatusLine.Caption := 'Préparation du paquet Unslop…';
+    KillTimer(0, TIMER_TYPING);
     StartProgress;
     Exit;
   end;
 
-  for Row := 0 to 5 do
-    MakeLabel(Segment(TypedLetters, Row), ArtLeft + LetterColumn(TypedLetters) * CellW,
-      ArtTop + Row * CellH, LetterWidth(TypedLetters) * CellW + 2, GREY);
-
-  PlayClick(False);
+  DrawGreyLetter(TypedLetters);
   TypedLetters := TypedLetters + 1;
-  Animating := True;
+  PlayClick(False);
 end;
 
 procedure ProgressTick;
 begin
-  if BlackPanel = nil then
-    Exit;
-  if not BlackPanel.Visible then
+  if (BlackPanel = nil) or (not BlackPanel.Visible) then
   begin
     StopTimers;
     Exit;
@@ -290,14 +339,14 @@ begin
   ProgressPct := ProgressPct + 2;
   if ProgressPct > 100 then
     ProgressPct := 100;
-  Progress.Position := ProgressPct;
+  RenderBar;
 
-  if ProgressPct < 34 then
-    StatusLine.Caption := 'Décompression du payload Unslop…'
-  else if ProgressPct < 86 then
+  if ProgressPct < 40 then
+    StatusLine.Caption := 'Décompression du payload…'
+  else if ProgressPct < 90 then
     StatusLine.Caption := 'Ajout de unslop au PATH utilisateur…'
   else
-    StatusLine.Caption := 'Finalisation de l''installation…';
+    StatusLine.Caption := 'Finalisation…';
 
   while (LitLetters < LETTER_COUNT) and (ProgressPct >= (LitLetters + 1) * 100 div LETTER_COUNT) do
   begin
@@ -309,9 +358,9 @@ begin
   begin
     StopTimers;
     ArtBuilt := True;
-    StatusLine.Caption := 'Unslop est prêt.';
-    StatusSub.Caption := 'Tape « unslop » dans n''importe quel terminal.';
-    HintLine.Caption := 'Clique sur Installer pour finaliser.';
+    StatusLine.Caption := 'Prêt à installer.';
+    StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
+    HintLine.Caption := 'Clique sur Installer.';
   end;
 end;
 
@@ -333,105 +382,146 @@ begin
   end;
 end;
 
-procedure LayoutIntro;
+(* ------------------------------ Mise en page ---------------------------- *)
+
+procedure Layout;
 var
-  PanelWidth, PanelHeight: Integer;
+  PanelWidth, PanelHeight, ArtWidth, ArtHeight, Attempt, Centered: Integer;
 begin
-  BlackPanel.Left := WizardForm.InnerPage.Left;
-  BlackPanel.Top := WizardForm.InnerPage.Top;
-  BlackPanel.Width := WizardForm.InnerPage.Width;
-  BlackPanel.Height := WizardForm.InnerPage.Height;
+  { Le panneau couvre toute la fenêtre : plus d'en-tête, plus de barre du bas,
+    plus de bitmap latéral — une seule surface noire rectangulaire. }
+  BlackPanel.Left := 0;
+  BlackPanel.Top := 0;
+  BlackPanel.Width := WizardForm.ClientWidth;
+  BlackPanel.Height := WizardForm.ClientHeight;
+  BlackPanel.BringToFront;
 
   PanelWidth := BlackPanel.Width;
   PanelHeight := BlackPanel.Height;
 
   if not ArtBuilt then
   begin
-    CellW := MeasureCellWidth;
-    CellH := Round(ART_FONT_SIZE * 1.85);
-    ArtLeft := (PanelWidth - 43 * CellW) div 2;
-    if ArtLeft < 12 then
-      ArtLeft := 12;
-    ArtTop := 42;
+    ArtFontSize := 12;
+    Attempt := 0;
+    repeat
+      CellW := MeasureCellWidth(ArtFontSize);
+      ArtWidth := 43 * CellW;
+      if ArtWidth > PanelWidth - 40 then
+        ArtFontSize := ArtFontSize - 1;
+      Attempt := Attempt + 1;
+    until (ArtWidth <= PanelWidth - 40) or (ArtFontSize <= 7) or (Attempt > 8);
+    CellH := Round(ArtFontSize * 1.8);
+    ArtHeight := 6 * CellH;
+    Centered := (PanelWidth - 43 * CellW) div 2;
+    if Centered < 16 then
+      Centered := 16;
+    ArtLeft := Centered;
+    ArtTop := ((PanelHeight - ArtHeight - 184) div 2) + 26;
+    if ArtTop < 12 then
+      ArtTop := 12;
+  end
+  else
+  begin
+    ArtWidth := 43 * CellW;
+    ArtHeight := 6 * CellH;
   end;
 
-  CaptionLabel.Left := ArtLeft;
-  CaptionLabel.Top := 14;
-  CaptionLabel.Width := PanelWidth - 2 * ArtLeft;
-  CaptionLabel.Height := 22;
+  TitleLine.Left := ArtLeft;
+  TitleLine.Top := ArtTop - 26;
+  TitleLine.Width := PanelWidth - 2 * ArtLeft;
+  TitleLine.Height := 20;
 
   StatusLine.Left := ArtLeft;
-  StatusLine.Top := ArtTop + 6 * CellH + 22;
+  StatusLine.Top := ArtTop + ArtHeight + 26;
   StatusLine.Width := PanelWidth - 2 * ArtLeft;
-  StatusLine.Height := 22;
+  StatusLine.Height := 20;
 
   StatusSub.Left := ArtLeft;
-  StatusSub.Top := StatusLine.Top + 22;
+  StatusSub.Top := StatusLine.Top + 20;
   StatusSub.Width := PanelWidth - 2 * ArtLeft;
-  StatusSub.Height := 22;
+  StatusSub.Height := 20;
 
-  Progress.Left := ArtLeft;
-  Progress.Top := StatusSub.Top + 30;
-  Progress.Width := PanelWidth - 2 * ArtLeft;
-  if Progress.Width > 420 then
-    Progress.Width := 420;
-  Progress.Height := 10;
+  BarLine.Left := ArtLeft;
+  BarLine.Top := StatusSub.Top + 28;
+  BarLine.Width := PanelWidth - 2 * ArtLeft;
+  BarLine.Height := 20;
+
+  PercentLine.Left := ArtLeft;
+  PercentLine.Top := BarLine.Top + 20;
+  PercentLine.Width := PanelWidth - 2 * ArtLeft;
+  PercentLine.Height := 18;
 
   HintLine.Left := ArtLeft;
-  HintLine.Top := Progress.Top + 26;
+  HintLine.Top := PercentLine.Top + 26;
   HintLine.Width := PanelWidth - 2 * ArtLeft;
-  HintLine.Height := 22;
-
-  if HintLine.Top + 24 > PanelHeight then
-  begin
-    ArtTop := 20;
-    StatusLine.Top := ArtTop + 6 * CellH + 14;
-    StatusSub.Top := StatusLine.Top + 20;
-    Progress.Top := StatusSub.Top + 26;
-    HintLine.Top := Progress.Top + 22;
-  end;
+  HintLine.Height := 20;
 end;
 
 procedure ShowIntro;
 begin
-  LayoutIntro;
   BlackPanel.Visible := True;
-  BlackPanel.BringToFront;
+  Layout;
+  TitleLine.Caption := '# UNSLOP — ANTI-SLOP PROMPT COMPILER';
 
   if ArtBuilt then
   begin
-    StatusLine.Caption := 'Unslop est prêt.';
-    StatusSub.Caption := 'Tape « unslop » dans n''importe quel terminal.';
-    Progress.Position := 100;
-    HintLine.Caption := 'Clique sur Installer pour finaliser.';
+    StatusLine.Caption := 'Prêt à installer.';
+    StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
+    HintLine.Caption := 'Clique sur Installer.';
+    RenderBar;
     Exit;
   end;
 
   StatusLine.Caption := 'Initialisation…';
-  StatusSub.Caption := 'Écriture du logo avec un clavier mécanique.';
+  StatusSub.Caption := 'Écriture du logo au clavier.';
   HintLine.Caption := 'Tu peux cliquer sur Installer à tout moment.';
   StartTyping;
 end;
 
+(* ------------------------------- Wizard --------------------------------- *)
+
 procedure InitializeWizard;
+var
+  Attr: Cardinal;
 begin
-  IntroPage := CreateCustomPage(wpWelcome, 'Unslop',
-    'Compilateur de prompts anti-slop — installation');
+  IntroPage := CreateCustomPage(wpWelcome, 'Unslop', 'Installation');
+
+  { Fenêtre et zones natives en noir : une seule surface uniforme. }
+  try
+    WizardForm.Color := clBlack;
+  except
+  end;
+  try
+    WizardForm.PageNameLabel.Visible := False;
+    WizardForm.PageDescriptionLabel.Visible := False;
+  except
+  end;
+  try
+    WizardForm.BeveledLabel.Visible := False;
+  except
+  end;
+
+  { Barre de titre sombre (Windows 10 1809+). }
+  try
+    Attr := 1;
+    DwmSetWindowAttribute(WizardForm.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, Attr, 4);
+  except
+  end;
 
   BlackPanel := TPanel.Create(WizardForm);
   BlackPanel.Parent := WizardForm;
   BlackPanel.BevelOuter := bvNone;
   BlackPanel.Color := clBlack;
-  BlackPanel.Visible := False;
   BlackPanel.Caption := '';
+  BlackPanel.Visible := False;
 
-  CaptionLabel := TNewStaticText.Create(WizardForm);
-  CaptionLabel.Parent := BlackPanel;
-  CaptionLabel.Caption := 'UNSLOP // ANTI-SLOP PROMPT COMPILER';
-  CaptionLabel.AutoSize := False;
-  CaptionLabel.Font.Name := 'Consolas';
-  CaptionLabel.Font.Size := 9;
-  CaptionLabel.Font.Color := $00808080;
+  TitleLine := TNewStaticText.Create(WizardForm);
+  TitleLine.Parent := BlackPanel;
+  TitleLine.Caption := '';
+  TitleLine.AutoSize := False;
+  TitleLine.Font.Name := 'Consolas';
+  TitleLine.Font.Size := 9;
+  TitleLine.Font.Color := DIM;
 
   StatusLine := TNewStaticText.Create(WizardForm);
   StatusLine.Parent := BlackPanel;
@@ -447,13 +537,23 @@ begin
   StatusSub.AutoSize := False;
   StatusSub.Font.Name := 'Consolas';
   StatusSub.Font.Size := 9;
-  StatusSub.Font.Color := $00808080;
+  StatusSub.Font.Color := DIM;
 
-  Progress := TNewProgressBar.Create(WizardForm);
-  Progress.Parent := BlackPanel;
-  Progress.Min := 0;
-  Progress.Max := 100;
-  Progress.Position := 0;
+  BarLine := TNewStaticText.Create(WizardForm);
+  BarLine.Parent := BlackPanel;
+  BarLine.Caption := '';
+  BarLine.AutoSize := False;
+  BarLine.Font.Name := 'Consolas';
+  BarLine.Font.Size := 9;
+  BarLine.Font.Color := clWhite;
+
+  PercentLine := TNewStaticText.Create(WizardForm);
+  PercentLine.Parent := BlackPanel;
+  PercentLine.Caption := '';
+  PercentLine.AutoSize := False;
+  PercentLine.Font.Name := 'Consolas';
+  PercentLine.Font.Size := 9;
+  PercentLine.Font.Color := FAINT;
 
   HintLine := TNewStaticText.Create(WizardForm);
   HintLine.Parent := BlackPanel;
@@ -461,44 +561,99 @@ begin
   HintLine.AutoSize := False;
   HintLine.Font.Name := 'Consolas';
   HintLine.Font.Size := 9;
-  HintLine.Font.Color := $0060C0FF;
+  HintLine.Font.Color := DIM;
 
   TypingCallback := CreateCallback(@TypingTimerProc);
   ProgressCallback := CreateCallback(@ProgressTimerProc);
 
   SoundReady := False;
   ArtBuilt := False;
-  Animating := False;
   ClickIndex := 0;
+  TypedLetters := 0;
+  LitLetters := 0;
+  ProgressPct := 0;
+  ArtFontSize := 12;
   CellW := 9;
   CellH := 22;
+  ArtLeft := 16;
+  ArtTop := 40;
+end;
+
+procedure LoadSounds;
+begin
+  if SoundReady then
+    Exit;
+  try
+    ExtractTemporaryFile('key1.wav');
+    ExtractTemporaryFile('key2.wav');
+    ExtractTemporaryFile('key3.wav');
+    ExtractTemporaryFile('key4.wav');
+    ExtractTemporaryFile('key5.wav');
+    ExtractTemporaryFile('key6.wav');
+    ExtractTemporaryFile('key7.wav');
+    ExtractTemporaryFile('key8.wav');
+    ExtractTemporaryFile('key_thock.wav');
+    SoundReady := True;
+  except
+    SoundReady := False;
+  end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = IntroPage.ID then
   begin
-    if not SoundReady then
-    begin
-      try
-        ExtractTemporaryFile('key1.wav');
-        ExtractTemporaryFile('key2.wav');
-        ExtractTemporaryFile('key3.wav');
-        ExtractTemporaryFile('key4.wav');
-        ExtractTemporaryFile('key5.wav');
-        ExtractTemporaryFile('key_thock.wav');
-        SoundReady := True;
-      except
-        SoundReady := False;
-      end;
-    end;
+    LoadSounds;
     ShowIntro;
   end
   else
   begin
     StopTimers;
+    { Les pages natives restent cachées derrière le panneau noir :
+      l'écran garde une seule surface uniforme jusqu'à la fin. }
     if BlackPanel <> nil then
-      BlackPanel.Visible := False;
+    begin
+      BlackPanel.Visible := True;
+      Layout;
+      if not ArtBuilt then
+        FinishArt;
+
+      if CurPageID = wpInstalling then
+      begin
+        TitleLine.Caption := '# UNSLOP — INSTALLATION';
+        StatusLine.Caption := 'Installation des fichiers…';
+        StatusSub.Caption := 'Copie du binaire et enregistrement du PATH.';
+        HintLine.Caption := '';
+        ProgressPct := 100;
+        RenderBar;
+      end
+      else if CurPageID = wpFinished then
+      begin
+        TitleLine.Caption := '# UNSLOP — TERMINÉ';
+        StatusLine.Caption := 'Unslop est installé.';
+        StatusSub.Caption := 'Tape « unslop » dans n''importe quel terminal.';
+        HintLine.Caption := 'Clique sur Terminer pour fermer.';
+        ProgressPct := 100;
+        RenderBar;
+      end
+      else
+      begin
+        TitleLine.Caption := '# UNSLOP — INSTALLATION';
+        StatusLine.Caption := 'Prêt à installer.';
+        StatusSub.Caption := 'unslop.exe sera ajouté à ton PATH utilisateur.';
+        HintLine.Caption := 'Clique sur Installer.';
+        ProgressPct := 100;
+        RenderBar;
+      end;
+    end;
+  end;
+
+  { Les boutons natifs doivent rester au-dessus du panneau noir. }
+  try
+    WizardForm.NextButton.BringToFront;
+    WizardForm.BackButton.BringToFront;
+    WizardForm.CancelButton.BringToFront;
+  except
   end;
 end;
 
@@ -506,6 +661,8 @@ procedure DeinitializeSetup;
 begin
   StopTimers;
 end;
+
+(* ------------------------------- PATH ----------------------------------- *)
 
 function NeedsAddPath(Param: String): Boolean;
 var
