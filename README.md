@@ -245,6 +245,28 @@ python installer/gen_assets.py                      # clics WAV, icône, bitmaps
 iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.1.0.exe
 ```
 
+### Publication d'une release
+
+Un tag `v<MAJOR>.<MINOR>.<PATCH>` déclenche `.github/workflows/build-installer.yml` :
+
+1. la version du tag est injectée dans `Cargo.toml` (le binaire compilé la reporte via `CURRENT_VERSION`, donc `/update` affiche la bonne version installée) et dans l'installeur Inno via `/DMyAppVersion` ;
+2. `cargo build --release` sur un runner Windows ;
+3. `iscc installer/unslop.iss` → `dist/Unslop-Setup-<version>.exe` ;
+4. l'installeur est publié en **asset de la release** du tag ;
+5. `winget-releaser` est relancé pour pousser la mise à jour de `Artleboss2.Unslop` dans `microsoft/winget-pkgs`.
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+Convention à respecter (le workflow échoue volontairement sinon) :
+
+- le tag doit être `v` + semver strict : `v1.2.0`, jamais `v1.2`, `1.2.0` ni `v1.2.0-beta` ;
+- le nom de l'asset est imposé : `Unslop-Setup-<version>.exe`. C'est exactement le motif `installers-regex` attendu par `winget-releaser`, et le nom utilisé par `/update` pour télécharger une version ;
+- le secret `WINGET_TOKEN` (PAT classic `public_repo`) doit exister : il ouvre la PR winget et relance `winget-releaser` (une release créée avec le `GITHUB_TOKEN` du workflow ne déclenche pas l'événement `release`, d'où le dispatch explicite) ;
+- une release publiée à la main reste possible : il suffit d'y attacher un asset nommé de la même façon, `winget-releaser` se déclenche alors sur `release: published`.
+
 ## Licence
 
 MIT — voir [LICENSE](LICENSE).
