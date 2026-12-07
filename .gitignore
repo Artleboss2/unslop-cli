@@ -1,5 +1,7 @@
 /target
 /dist
+/gui/target
+/gui/gen
 *.pdb
 *.ilk
 github.token
