@@ -70,7 +70,7 @@ unslop
 ```
 
 1. `/api nvapi-…` — colle ta clé NVIDIA NIM ([build.nvidia.com](https://build.nvidia.com), gratuit). Elle est sauvegardée immédiatement dans `config.json`.
-2. `/model nvidia/nemotron-3-ultra-550b-a55b` — change de modèle gratuit à la volée (`/model` seul rappelle les modèles disponibles dans l'interface).
+2. `/model` — liste **tout** le catalogue accessible avec ta clé (`/v1/models`, 32 entrées au dernier relevé), puis `/model <nom>` pour changer et le persister.
 3. Tape ton idée, ajoute des formules avec `/`, puis **Entrée**.
 4. **Ctrl+C** copie le mega-prompt, **Ctrl+Q** quitte.
 
@@ -94,6 +94,26 @@ Le catalogue NIM bouge : des modèles sont régulièrement retirés. Unslop migr
 | `poolside/laguna-xs-2.1` | très rapide, orienté code |
 
 Liste complète : `curl https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer nvapi-…"`.
+
+### Mises à jour — `/update`
+
+| Saisie | Effet |
+| --- | --- |
+| `/update` | Tableau Markdown de **toutes** les versions publiées : tag, date, installeur, état (`installée`, `disponible`, `préversion`) |
+| `/update v1.0.1` | Télécharge l'installeur de **cette** version et relance l'installation — utile après plusieurs mises à jour manquées, ou pour revenir en arrière |
+| `/update latest` | La version stable la plus récente |
+
+Le téléchargement se fait dans `%TEMP%\unslop-updates\`, puis Unslop restaure le terminal, se ferme et lance l'installeur. L'installeur Inno porte le **même AppId** : il met à jour l'installation existante en place (`%LOCALAPPDATA%\Programs\Unslop` + entrée PATH), il n'installe jamais une deuxième copie.
+
+### Connecteurs MCP — `/integration`
+
+| Saisie | Effet |
+| --- | --- |
+| `/integration` | Connecteurs enregistrés + exemples publics connus (GitHub, Notion, Linear, Sentry, Stripe, Supabase, Cloudflare, Figma) |
+| `/integration https://…/sse` | Valide l'URL, en déduit un nom, persiste le connecteur dans `config.json` |
+| `/integration remove 1` | Retire un connecteur par numéro, nom ou URL |
+
+Les connecteurs actifs sont injectés dans **chaque** mega-prompt (bloc `CONTRAINTE /integration`), avec obligation de prévoir un chemin de repli quand l'un d'eux est absent.
 
 ## Interface
 
@@ -149,7 +169,12 @@ Palette strictement monochrome : noir, blanc, nuances de gris (le logo est en d�
 | `/no_yapping` | L'IA cible ne produit que le résultat, sans introduction ni conclusion |
 | `/zero_deps` | APIs natives uniquement, aucune dépendance tierce |
 | `/api <clé>` | Enregistre la clé NVIDIA NIM dans `config.json` |
+| `/model` | Liste tout le catalogue NIM accessible avec la clé |
 | `/model <nom>` | Change le modèle NIM et le persiste |
+| `/update` | Liste toutes les versions publiées et leur état |
+| `/update <version>` | Télécharge et installe la version choisie (`latest` accepté) |
+| `/integration` | Liste les connecteurs MCP et des exemples publics |
+| `/integration <url>` | Ajoute un connecteur MCP validé et le persiste |
 
 ## Configuration
 
@@ -164,7 +189,10 @@ Palette strictement monochrome : noir, blanc, nuances de gris (le logo est en d�
   "model": "nvidia/nemotron-3-ultra-550b-a55b",
   "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
   "temperature": 0.4,
-  "max_tokens": 4096
+  "max_tokens": 4096,
+  "integrations": [
+    { "name": "mcp.notion.com", "url": "https://mcp.notion.com/sse" }
+  ]
 }
 ```
 
@@ -177,8 +205,9 @@ src/
 ├── main.rs        boucle d'événements crossterm, threads natifs, historique, presse-papier
 ├── ui.rs          rendu ratatui monochrome : logo en gris, viewport, popup, spinner, toasts
 ├── commands.rs    catalogue des formules, filtrage d'autocomplétion, assemblage anti-slop
-├── nim_client.rs  client HTTP synchrone ureq, persona d'architecte, erreurs explicites
-└── config.rs      config.json : chargement, migration des modèles retirés, écriture atomique
+├── nim_client.rs  client HTTP synchrone ureq, persona d'architecte, catalogue de modèles, erreurs explicites
+├── update.rs      client GitHub Releases : /update, téléchargement de n'importe quelle version
+└── config.rs      config.json : chargement, connecteurs MCP, migration des modèles retirés, écriture atomique
 winget/            manifeste Winget prêt à soumettre (version, installer, locale)
 installer/
 ├── unslop.iss     installeur Inno Setup : fenêtre noire uniforme, intro ASCII + sons
@@ -190,7 +219,7 @@ installer/
 
 - Paramètres d'échantillonnage optionnels : certains modèles NIM refusent `temperature`/`top_p` (« fixed at 0.95 ») ; Unslop réessaie automatiquement sans eux.
 - Erreurs explicites par code HTTP : 400 (paramètre refusé), 401/403 (clé), 404 (modèle inconnu), **410 (modèle retiré)**, 429 (quota), 5xx (service).
-- Réponses `content: null` (modèles de raisonnement) lues via `reasoning_content` plutôt que d'afficher « réponse vide ».
+- Réponses `content: null` (modèles de raisonnement) : le raisonnement interne n'est **jamais** affiché à la place du mega-prompt, Unslop explique le problème et propose `/model`.
 
 ## Performance
 
@@ -213,7 +242,7 @@ cargo build --release
 
 ```bash
 python installer/gen_assets.py                      # clics WAV, icône, bitmaps noirs
-iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.0.2.exe
+iscc installer/unslop.iss                           # → dist/Unslop-Setup-1.1.0.exe
 ```
 
 ## Licence
