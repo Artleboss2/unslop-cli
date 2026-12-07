@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.74"
 description = "Unslop — compilateur de prompts anti-slop ultra-rapide (TUI Rust + NVIDIA NIM)"
 license = "MIT"
-repository = "https://github.com/Artleboss2/unslop"
+repository = "https://github.com/Artleboss2/unslop-cli"
 keywords = ["tui", "prompt", "llm", "nvidia-nim", "rust"]
 categories = ["command-line-utilities", "development-tools"]
 
