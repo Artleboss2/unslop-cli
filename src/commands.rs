@@ -178,17 +178,19 @@ Chaque primitive réinventée doit être correcte : gestion d'événements, cycl
     },
     SlashCommand {
         name: "model",
-        description: "Changer le modèle NIM (usage: /model meta/llama-3.3-70b-instruct)",
+        description: "Changer le modèle NIM (usage: /model nvidia/nemotron-3-ultra-550b-a55b)",
         kind: Kind::Setting,
         directive: "",
     },
 ];
 
-/// Suggestions de modèles gratuits (affichées dans l'interface).
+/// Suggestions de modèles gratuits réellement disponibles sur NVIDIA NIM
+/// (vérifiées sur `/v1/models` le 2026-12-06).
 pub static MODEL_SUGGESTIONS: &[&str] = &[
-    "meta/llama-3.3-70b-instruct",
-    "qwen/qwen2.5-coder-32b-instruct",
-    "mistralai/mistral-large-2-instruct",
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "minimaxai/minimax-m3.1-flash",
+    "poolside/laguna-xs-2.1",
 ];
 
 /// Toutes les commandes du catalogue.
