@@ -7,8 +7,11 @@ mod commands;
 mod config;
 mod nim_client;
 mod ui;
+mod update;
 
 use std::io::{self, Stdout};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -46,6 +49,9 @@ pub struct Toast {
 
 pub enum Job {
     Compiled(Result<String, String>),
+    Releases(Result<Vec<update::Release>, String>),
+    Models(Result<Vec<String>, String>),
+    InstallerReady(Result<PathBuf, String>),
 }
 
 pub struct App {
@@ -67,6 +73,10 @@ pub struct App {
     popup_suppressed: bool,
     pub toast: Option<Toast>,
     pub quit: bool,
+    /// Libellé de l'opération réseau en cours (spinner + titre du viewport).
+    pub activity: Option<String>,
+    /// Installeur téléchargé à lancer après la fermeture du terminal.
+    pub pending_installer: Option<PathBuf>,
     pub tx: Sender<Job>,
     pub rx: Receiver<Job>,
 }
@@ -92,6 +102,8 @@ impl App {
             popup_suppressed: false,
             toast: None,
             quit: false,
+            activity: None,
+            pending_installer: None,
             tx,
             rx,
         }
@@ -310,21 +322,81 @@ impl App {
     /* --------------------------- Jobs réseau --------------------------- */
 
     pub fn apply_job(&mut self, job: Job) {
+        self.loading = false;
+        self.activity = None;
         match job {
             Job::Compiled(Ok(text)) => {
-                self.loading = false;
                 self.set_output(text);
                 self.toast("Prompt compilé — Ctrl+C pour copier.", ToastKind::Ok);
             }
             Job::Compiled(Err(err)) => {
-                self.loading = false;
                 self.set_output(format!(
                     "⚠ ERREUR — {err}\n\nPistes : /api <nvapi-…> pour la clé, /model <nom> pour le modèle, /model {} pour revenir au défaut, ou réessaie dans un instant.",
                     config::DEFAULT_MODEL
                 ));
                 self.toast("Échec de la compilation via NVIDIA NIM.", ToastKind::Err);
             }
+            Job::Releases(Ok(releases)) => {
+                self.set_output(update::render_list(&releases));
+                self.toast(
+                    "Versions récupérées — /update <version> pour installer.",
+                    ToastKind::Ok,
+                );
+            }
+            Job::Releases(Err(err)) => {
+                self.set_output(format!(
+                    "# Mises à jour indisponibles\n\n{err}\n\nRéessaie dans un instant, ou télécharge depuis https://github.com/{}/releases.",
+                    update::REPO
+                ));
+                self.toast("Impossible de lister les versions.", ToastKind::Err);
+            }
+            Job::Models(Ok(models)) => {
+                self.render_models(models);
+                self.toast("Catalogue chargé — /model <nom> pour changer.", ToastKind::Ok);
+            }
+            Job::Models(Err(err)) => {
+                let mut out = String::from("# Catalogue de modèles indisponible\n\n");
+                out.push_str(&format!("{err}\n\nModèles vérifiés :\n"));
+                for model in commands::MODEL_SUGGESTIONS {
+                    out.push_str(&format!("- `{model}`\n"));
+                }
+                self.set_output(out);
+                self.toast("Catalogue NVIDIA NIM injoignable.", ToastKind::Err);
+            }
+            Job::InstallerReady(Ok(path)) => {
+                self.pending_installer = Some(path);
+                self.toast(
+                    "Installeur téléchargé — fermeture d'Unslop et lancement…",
+                    ToastKind::Ok,
+                );
+                self.quit = true;
+            }
+            Job::InstallerReady(Err(err)) => {
+                self.set_output(format!(
+                    "# Mise à jour impossible\n\n{err}\n\nAucun fichier n'a été modifié."
+                ));
+                self.toast("Téléchargement de la mise à jour échoué.", ToastKind::Err);
+            }
         }
+    }
+
+    /// Rendu Markdown du catalogue de modèles pour la clé courante.
+    pub fn render_models(&mut self, models: Vec<String>) {
+        let current = self.cfg.model_name().to_string();
+        let mut out = String::from("# Modèles NVIDIA NIM\n\n");
+        out.push_str(&format!("Modèle actif : `{current}`\n\n"));
+        out.push_str(&format!("{} modèles disponibles :\n\n", models.len()));
+        for model in &models {
+            if *model == current {
+                out.push_str(&format!("- `{model}` — actif\n"));
+            } else {
+                out.push_str(&format!("- `{model}`\n"));
+            }
+        }
+        out.push_str("\nChanger : `/model <nom>`. Revenir au défaut : `/model ");
+        out.push_str(config::DEFAULT_MODEL);
+        out.push_str("`.\n");
+        self.set_output(out);
     }
 
     pub fn poll_jobs(&mut self) {
@@ -373,9 +445,33 @@ fn main() {
     let result = run(&mut terminal, &mut app);
     restore_terminal(&mut terminal);
 
+    if let Some(path) = app.pending_installer.take() {
+        launch_installer(&path);
+    }
+
     if let Err(e) = result {
         eprintln!("Erreur terminal : {e}");
     }
+}
+
+/// Lance l'installeur téléchargé après la fermeture de la TUI. Le délai de
+/// deux secondes laisse à Windows le temps de libérer `unslop.exe`.
+fn launch_installer(path: &Path) {
+    let command = format!("timeout /t 2 /nobreak >nul & start \"\" \"{}\"", path.display());
+    let _ = Command::new("cmd").args(["/C", &command]).spawn();
+}
+
+/// Démarre une opération réseau dans un thread natif (sans tokio).
+fn spawn_job<F>(app: &mut App, activity: impl Into<String>, work: F)
+where
+    F: FnOnce() -> Job + Send + 'static,
+{
+    app.loading = true;
+    app.activity = Some(activity.into());
+    let tx = app.tx.clone();
+    thread::spawn(move || {
+        let _ = tx.send(work());
+    });
 }
 
 fn run(terminal: &mut Terminal<CrosstermBackend<Stdout>>, app: &mut App) -> io::Result<()> {
@@ -498,7 +594,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
     }
 }
 
-/// Traite la soumission : configuration locale (/api, /model) ou compilation.
+/// Traite la soumission : commandes de configuration ou compilation du mega-prompt.
 fn submit(app: &mut App) {
     let raw = app.input_string();
     let trimmed = raw.trim().to_string();
@@ -533,11 +629,105 @@ fn submit(app: &mut App) {
             app.toast("Usage : /api nvapi-…", ToastKind::Err);
             return;
         }
-        SettingCommand::MissingModelName => {
+        SettingCommand::ModelList => {
+            app.clear_input();
+            if !app.cfg.connected() {
+                let mut out = String::from(
+                    "# Modèles NVIDIA NIM\n\nAucune clé API : seules les suggestions vérifiées sont affichées.\n\n",
+                );
+                for model in commands::MODEL_SUGGESTIONS {
+                    out.push_str(&format!("- `{model}`\n"));
+                }
+                out.push_str(&format!(
+                    "\nModèle actif : `{}`\n\nAjoute une clé avec `/api nvapi-…` pour lister tout le catalogue.\n",
+                    app.cfg.model_name()
+                ));
+                app.set_output(out);
+                app.toast("Clé API absente : suggestions locales.", ToastKind::Info);
+                return;
+            }
+            if app.loading {
+                app.toast("Une opération est déjà en cours…", ToastKind::Info);
+                return;
+            }
+            let cfg = app.cfg.clone();
+            app.set_output(String::from("Récupération du catalogue de modèles…"));
+            spawn_job(app, "Catalogue NVIDIA NIM", move || {
+                Job::Models(nim_client::fetch_models(&cfg))
+            });
+            return;
+        }
+        SettingCommand::Update(target) => {
+            app.clear_input();
+            if app.loading {
+                app.toast("Une opération est déjà en cours…", ToastKind::Info);
+                return;
+            }
+            match target {
+                None => {
+                    app.set_output(String::from("Récupération des versions publiées…"));
+                    spawn_job(app, "Versions publiées", || Job::Releases(update::list()));
+                }
+                Some(tag) => {
+                    app.set_output(format!("Téléchargement de la version {tag}…"));
+                    spawn_job(app, format!("Téléchargement de {tag}"), move || {
+                        let result = update::list().and_then(|releases| {
+                            let release = update::pick(&releases, &tag)?;
+                            update::download(release)
+                        });
+                        Job::InstallerReady(result)
+                    });
+                }
+            }
+            return;
+        }
+        SettingCommand::IntegrationList => {
+            app.clear_input();
+            let count = app.cfg.integrations.len();
+            app.set_output(commands::integrations_help(&app.cfg.integrations));
             app.toast(
-                "Usage : /model nvidia/nemotron-3-ultra-550b-a55b",
-                ToastKind::Err,
+                format!("{count} connecteur(s) MCP enregistré(s)."),
+                ToastKind::Info,
             );
+            return;
+        }
+        SettingCommand::IntegrationAdd(url) => {
+            app.clear_input();
+            match app.cfg.add_integration(&url) {
+                Ok(item) => {
+                    let saved = app.cfg.save();
+                    app.set_output(commands::integrations_help(&app.cfg.integrations));
+                    match saved {
+                        Ok(()) => app.toast(
+                            format!("Connecteur « {} » ajouté et enregistré.", item.name),
+                            ToastKind::Ok,
+                        ),
+                        Err(e) => app.toast(
+                            format!("Connecteur « {} » en mémoire, non sauvegardé : {e}", item.name),
+                            ToastKind::Err,
+                        ),
+                    }
+                }
+                Err(e) => app.toast(e, ToastKind::Err),
+            }
+            return;
+        }
+        SettingCommand::IntegrationRemove(key) => {
+            app.clear_input();
+            match app.cfg.remove_integration(&key) {
+                Ok(item) => {
+                    let saved = app.cfg.save();
+                    app.set_output(commands::integrations_help(&app.cfg.integrations));
+                    match saved {
+                        Ok(()) => app.toast(
+                            format!("Connecteur « {} » retiré.", item.name),
+                            ToastKind::Ok,
+                        ),
+                        Err(e) => app.toast(format!("Retrait non sauvegardé : {e}"), ToastKind::Err),
+                    }
+                }
+                Err(e) => app.toast(e, ToastKind::Err),
+            }
             return;
         }
         SettingCommand::None => {}
@@ -554,7 +744,12 @@ fn submit(app: &mut App) {
     app.clear_input();
 
     if !app.cfg.connected() {
-        let prompt = commands::local_prompt(&idea, &cmds);
+        let mut prompt = commands::local_prompt(&idea, &cmds);
+        let integrations = commands::integrations_directive(&app.cfg.integrations);
+        if !integrations.is_empty() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&integrations);
+        }
         app.set_output(format!(
             "⚠ HORS-LIGNE — aucune clé API. Ajoute-la avec /api <nvapi-…> pour activer l'optimisation NVIDIA NIM.\n\n{prompt}"
         ));
@@ -565,13 +760,10 @@ fn submit(app: &mut App) {
         return;
     }
 
-    app.loading = true;
     app.set_output(String::from("Compilation en cours…"));
     let cfg = app.cfg.clone();
-    let tx = app.tx.clone();
-    thread::spawn(move || {
-        let result = nim_client::compile(&cfg, &idea, &cmds);
-        let _ = tx.send(Job::Compiled(result));
+    spawn_job(app, "Compilation NVIDIA NIM", move || {
+        Job::Compiled(nim_client::compile(&cfg, &idea, &cmds))
     });
 }
 
