@@ -1,6 +1,7 @@
-//! Rendu complet de l'interface ratatui : logo ASCII dégradé, panneau de
-//! statut, viewport scrollable, popup d'autocomplétion, barre de saisie,
-//! spinner et toasts.
+//! Rendu complet de l'interface ratatui : logo ASCII en dégradé de gris,
+//! panneau de statut, viewport scrollable, popup d'autocomplétion, barre de
+//! saisie, spinner et toasts. Palette strictement monochrome (noir, blanc,
+//! nuances de gris).
 
 use crate::commands::Kind;
 use crate::{App, ToastKind};
@@ -10,18 +11,20 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 
-pub const SPINNER: &[&str] = &[
-    "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏",
-];
+pub const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-const BG: Color = Color::Rgb(7, 9, 13);
-const DIM: Color = Color::Rgb(118, 132, 150);
-const TEXT: Color = Color::Rgb(214, 221, 230);
-const CYAN: Color = Color::Rgb(0, 226, 255);
-const MAGENTA: Color = Color::Rgb(214, 60, 255);
-const NEON: Color = Color::Rgb(72, 255, 138);
-const AMBER: Color = Color::Rgb(255, 190, 80);
-const RED: Color = Color::Rgb(255, 92, 92);
+/* ------------------------------- Palette -------------------------------- */
+
+const BG: Color = Color::Rgb(7, 7, 7);
+const SURFACE: Color = Color::Rgb(18, 18, 18);
+const SURFACE_SELECTED: Color = Color::Rgb(42, 42, 42);
+const BORDER: Color = Color::Rgb(58, 58, 58);
+const BORDER_ACTIVE: Color = Color::Rgb(150, 150, 150);
+const MUTED: Color = Color::Rgb(92, 92, 92);
+const DIM: Color = Color::Rgb(132, 132, 132);
+const LIGHT: Color = Color::Rgb(196, 196, 196);
+const TEXT: Color = Color::Rgb(224, 224, 224);
+const WHITE: Color = Color::Rgb(255, 255, 255);
 
 /// Logo ASCII « Unslop » (police figlet standard, 6 lignes).
 const LOGO: [&[&str; 6]; 6] = [
@@ -88,25 +91,19 @@ fn lerp(a: u8, b: u8, t: f32) -> u8 {
     v.round().clamp(0.0, 255.0) as u8
 }
 
-/// Dégradé cyan électrique → magenta → vert néon.
+/// Dégradé de gris : graphite → gris clair → blanc.
 fn gradient(t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
-    if t < 0.56 {
-        let k = if 0.56 > 0.0 { t / 0.56 } else { 0.0 };
-        Color::Rgb(
-            lerp(0, 214, k),
-            lerp(226, 60, k),
-            lerp(255, 255, k),
-        )
+    let (from, to, k) = if t < 0.5 {
+        (92u8, 182u8, t / 0.5)
     } else {
-        let k = (t - 0.56) / 0.44;
-        Color::Rgb(
-            lerp(214, 72, k),
-            lerp(60, 255, k),
-            lerp(255, 138, k),
-        )
-    }
+        (182u8, 255u8, (t - 0.5) / 0.5)
+    };
+    let v = lerp(from, to, k);
+    Color::Rgb(v, v, v)
 }
+
+/* --------------------------------- Rendu -------------------------------- */
 
 pub fn draw(app: &mut App, f: &mut Frame) {
     let area = f.area();
@@ -160,7 +157,7 @@ fn draw_header(app: &App, f: &mut Frame, area: Rect) {
 fn draw_logo(f: &mut Frame, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Rgb(0, 120, 150)))
+        .border_style(Style::default().fg(BORDER))
         .style(Style::default().bg(BG));
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -180,9 +177,7 @@ fn draw_logo(f: &mut Frame, area: Rect) {
                 let t = col as f32 / (width - 1).max(1) as f32;
                 spans.push(Span::styled(
                     ch.to_string(),
-                    Style::default()
-                        .fg(gradient(t))
-                        .add_modifier(Modifier::BOLD),
+                    Style::default().fg(gradient(t)).add_modifier(Modifier::BOLD),
                 ));
             }
         }
@@ -194,31 +189,28 @@ fn draw_logo(f: &mut Frame, area: Rect) {
 fn draw_status(app: &App, f: &mut Frame, area: Rect) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Rgb(0, 120, 150)))
+        .border_style(Style::default().fg(BORDER))
         .style(Style::default().bg(BG))
         .title(Line::from(Span::styled(
             " STATUS ",
-            Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+            Style::default().fg(LIGHT).add_modifier(Modifier::BOLD),
         )));
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let (api_text, api_color) = if app.cfg.connected() {
-        ("CONNECTÉE", NEON)
+    let (api_text, api_style) = if app.cfg.connected() {
+        (
+            "● CONNECTÉE",
+            Style::default().fg(WHITE).add_modifier(Modifier::BOLD),
+        )
     } else {
-        ("MANQUANTE", RED)
+        ("○ MANQUANTE", Style::default().fg(MUTED))
     };
 
-    let label = |s: &'static str| Span::styled(format!("{s:<8}"), Style::default().fg(DIM));
+    let label = |s: &'static str| Span::styled(format!("{s:<8}"), Style::default().fg(MUTED));
 
     let mut lines = vec![
-        Line::from(vec![
-            label("API"),
-            Span::styled(
-                format!("● {api_text}"),
-                Style::default().fg(api_color).add_modifier(Modifier::BOLD),
-            ),
-        ]),
+        Line::from(vec![label("API"), Span::styled(api_text, api_style)]),
         Line::from(vec![
             label("Modèle"),
             Span::styled(
@@ -230,10 +222,7 @@ fn draw_status(app: &App, f: &mut Frame, area: Rect) {
             label("Clé"),
             Span::styled(app.cfg.masked_key(), Style::default().fg(TEXT)),
         ]),
-        Line::from(Span::styled(
-            "──────────",
-            Style::default().fg(Color::Rgb(40, 48, 60)),
-        )),
+        Line::from(Span::styled("──────────", Style::default().fg(BORDER))),
         Line::from(Span::styled(
             "Ctrl+C copier · Ctrl+Q quitter",
             Style::default().fg(DIM),
@@ -243,16 +232,14 @@ fn draw_status(app: &App, f: &mut Frame, area: Rect) {
             Style::default().fg(DIM),
         )),
     ];
+    let last = Line::from(Span::styled(
+        "/api <clé> · /model <nom>",
+        Style::default().fg(LIGHT),
+    ));
     if inner.height as usize > lines.len() {
-        lines.push(Line::from(Span::styled(
-            "/api <clé> · /model <nom>",
-            Style::default().fg(AMBER),
-        )));
-    } else if let Some(last) = lines.last_mut() {
-        *last = Line::from(Span::styled(
-            "/api <clé> · /model <nom>",
-            Style::default().fg(AMBER),
-        ));
+        lines.push(last);
+    } else if let Some(slot) = lines.last_mut() {
+        *slot = last;
     }
     f.render_widget(Paragraph::new(lines), inner);
 }
@@ -266,21 +253,21 @@ fn draw_output(app: &mut App, f: &mut Frame, area: Rect) {
                 " {} Compilation via NVIDIA NIM… ",
                 SPINNER[app.spinner % SPINNER.len()]
             ),
-            Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
         )
     } else {
         Span::styled(
             " MEGA-PROMPT ",
-            Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+            Style::default().fg(LIGHT).add_modifier(Modifier::BOLD),
         )
     };
 
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(if app.loading {
-            AMBER
+            BORDER_ACTIVE
         } else {
-            Color::Rgb(0, 120, 150)
+            BORDER
         }))
         .style(Style::default().bg(BG))
         .title(Line::from(title));
@@ -309,7 +296,7 @@ fn draw_output(app: &mut App, f: &mut Frame, area: Rect) {
                     SPINNER[app.spinner % SPINNER.len()],
                     app.cfg.model_name()
                 ),
-                Style::default().fg(AMBER),
+                Style::default().fg(LIGHT),
             )),
         );
         lines.insert(1, Line::from(""));
@@ -349,15 +336,15 @@ fn placeholder_lines() -> Vec<Line<'static>> {
         Line::from(""),
         Line::from(Span::styled(
             "  /api nvapi-…  pour activer NVIDIA NIM (sinon assemblage local hors-ligne)",
-            Style::default().fg(AMBER),
+            Style::default().fg(LIGHT),
         )),
         Line::from(""),
         Line::from(Span::styled(
             format!(
-                "  Modèles gratuits : {}",
+                "  Modèles disponibles : {}",
                 crate::commands::MODEL_SUGGESTIONS.join(" · ")
             ),
-            Style::default().fg(DIM),
+            Style::default().fg(MUTED),
         )),
     ]
 }
@@ -366,29 +353,29 @@ fn style_for(raw: &str, in_code: &mut bool) -> Style {
     let trimmed = raw.trim_start();
     if trimmed.starts_with("```") {
         *in_code = !*in_code;
-        return Style::default().fg(Color::Rgb(96, 200, 130));
+        return Style::default().fg(LIGHT);
     }
     if *in_code {
-        return Style::default().fg(Color::Rgb(126, 220, 158));
+        return Style::default().fg(LIGHT);
     }
     if trimmed.starts_with("# ") {
         return Style::default()
-            .fg(CYAN)
+            .fg(WHITE)
             .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
     }
     if trimmed.starts_with("## ") || trimmed.starts_with("### ") {
-        return Style::default().fg(MAGENTA).add_modifier(Modifier::BOLD);
+        return Style::default().fg(WHITE).add_modifier(Modifier::BOLD);
     }
     if trimmed.starts_with('⚠') {
-        return Style::default().fg(RED).add_modifier(Modifier::BOLD);
+        return Style::default().fg(WHITE).add_modifier(Modifier::BOLD);
     }
     if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
-        return Style::default().fg(Color::Rgb(196, 212, 228));
+        return Style::default().fg(TEXT);
     }
     if trimmed.starts_with('>') {
         return Style::default().fg(DIM).add_modifier(Modifier::ITALIC);
     }
-    Style::default().fg(TEXT)
+    Style::default().fg(LIGHT)
 }
 
 fn build_styled_lines(text: &str, width: usize) -> Vec<Line<'static>> {
@@ -470,11 +457,11 @@ fn draw_popup(app: &App, f: &mut Frame, area: Rect) {
 
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(MAGENTA))
-        .style(Style::default().bg(Color::Rgb(13, 16, 24)))
+        .border_style(Style::default().fg(BORDER_ACTIVE))
+        .style(Style::default().bg(SURFACE))
         .title(Line::from(Span::styled(
             " Commandes  ↑↓ naviguer · Tab compléter · Échap fermer ",
-            Style::default().fg(MAGENTA).add_modifier(Modifier::BOLD),
+            Style::default().fg(DIM),
         )));
 
     let inner = block.inner(rect);
@@ -493,20 +480,19 @@ fn draw_popup(app: &App, f: &mut Frame, area: Rect) {
         let chosen = idx == selected;
         let base = if chosen {
             Style::default()
-                .bg(Color::Rgb(24, 46, 60))
-                .fg(Color::White)
+                .bg(SURFACE_SELECTED)
+                .fg(WHITE)
                 .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(DIM)
         };
-        let kind_color = match cmd.kind {
-            Kind::Formula => CYAN,
-            Kind::Setting => AMBER,
-        };
         let name_style = if chosen {
-            base.fg(Color::White)
+            base.fg(WHITE)
         } else {
-            Style::default().fg(kind_color)
+            match cmd.kind {
+                Kind::Formula => Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                Kind::Setting => Style::default().fg(DIM),
+            }
         };
         let marker = if chosen { "› " } else { "  " };
 
@@ -516,7 +502,7 @@ fn draw_popup(app: &App, f: &mut Frame, area: Rect) {
             Span::styled(" ", base),
             Span::styled(
                 truncate(cmd.description, desc_width.saturating_sub(2)),
-                base.fg(if chosen { Color::Rgb(230, 236, 245) } else { DIM }),
+                base.fg(if chosen { WHITE } else { DIM }),
             ),
         ]));
     }
@@ -533,15 +519,15 @@ fn draw_input(app: &mut App, f: &mut Frame, area: Rect) {
     };
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(CYAN))
+        .border_style(Style::default().fg(BORDER_ACTIVE))
         .style(Style::default().bg(BG))
         .title(Line::from(Span::styled(
             " PROMPT ",
-            Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+            Style::default().fg(WHITE).add_modifier(Modifier::BOLD),
         )))
         .title(Line::from(Span::styled(
             hint.to_string(),
-            Style::default().fg(DIM),
+            Style::default().fg(MUTED),
         )));
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -557,11 +543,8 @@ fn draw_input(app: &mut App, f: &mut Frame, area: Rect) {
 
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(
-                prefix,
-                Style::default().fg(MAGENTA).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(visible, Style::default().fg(Color::White)),
+            Span::styled(prefix, Style::default().fg(DIM)),
+            Span::styled(visible, Style::default().fg(WHITE)),
         ])),
         inner,
     );
@@ -584,12 +567,15 @@ fn draw_footer(app: &App, f: &mut Frame, area: Rect) {
             SPINNER[app.spinner % SPINNER.len()]
         )
     } else {
-        format!("{} formules · {}", crate::commands::all().len(), "100 % gratuit & open-source")
+        format!(
+            "{} formules · 100 % gratuit & open-source",
+            crate::commands::all().len()
+        )
     };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(" {left}"),
-            Style::default().fg(DIM),
+            Style::default().fg(MUTED),
         )))
         .alignment(Alignment::Left),
         cols[0],
@@ -597,7 +583,7 @@ fn draw_footer(app: &App, f: &mut Frame, area: Rect) {
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!("{} ", truncate(&app.cfg_path, 52)),
-            Style::default().fg(Color::Rgb(70, 82, 96)),
+            Style::default().fg(MUTED),
         )))
         .alignment(Alignment::Right),
         cols[1],
@@ -606,10 +592,10 @@ fn draw_footer(app: &App, f: &mut Frame, area: Rect) {
 
 fn draw_toast(app: &App, f: &mut Frame, area: Rect) {
     let Some(toast) = &app.toast else { return };
-    let (color, icon) = match toast.kind {
-        ToastKind::Ok => (NEON, "✔"),
-        ToastKind::Err => (RED, "✖"),
-        ToastKind::Info => (AMBER, "ℹ"),
+    let (fg, bg, icon) = match toast.kind {
+        ToastKind::Ok => (WHITE, SURFACE, "✔"),
+        ToastKind::Err => (WHITE, SURFACE_SELECTED, "✖"),
+        ToastKind::Info => (LIGHT, SURFACE, "ℹ"),
     };
     let text = format!(" {icon} {} ", toast.message);
     let width = (text.chars().count() as u16 + 2).min(area.width.saturating_sub(2));
@@ -627,18 +613,18 @@ fn draw_toast(app: &App, f: &mut Frame, area: Rect) {
     f.render_widget(
         Block::default()
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(color))
-            .style(Style::default().bg(Color::Rgb(12, 16, 22)))
+            .border_style(Style::default().fg(fg))
+            .style(Style::default().bg(bg))
             .title(Line::from(Span::styled(
                 " Unslop ",
-                Style::default().fg(color).add_modifier(Modifier::BOLD),
+                Style::default().fg(fg).add_modifier(Modifier::BOLD),
             ))),
         rect,
     );
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
             truncate(&text, width.saturating_sub(2) as usize),
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
+            Style::default().fg(fg).add_modifier(Modifier::BOLD),
         ))),
         Rect::new(rect.x + 1, rect.y + 1, rect.width.saturating_sub(2), 1),
     );
@@ -684,18 +670,27 @@ mod tests {
         for row in rows.iter() {
             assert_eq!(row.chars().count(), width, "largeur de ligne incohérente");
         }
-        // Les 6 lignes doivent contenir les formes des 6 lettres.
         assert!(rows[1].contains("_ __"));
         assert!(rows[4].contains("|_| |_|"));
         assert!(rows[5].trim().contains("|_|"));
     }
 
     #[test]
-    fn gradient_stays_inside_rgb_bounds() {
+    fn gradient_only_produces_greys() {
         for i in 0..=20 {
             let t = i as f32 / 20.0;
             match gradient(t) {
-                Color::Rgb(_, _, _) => {}
+                Color::Rgb(r, g, b) => assert_eq!((r, g), (b, b), "couleur non grise"),
+                other => panic!("couleur inattendue : {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn palette_is_monochrome() {
+        for color in [BG, SURFACE, SURFACE_SELECTED, BORDER, DIM, TEXT, WHITE, LIGHT] {
+            match color {
+                Color::Rgb(r, g, b) => assert_eq!((r, g), (b, b), "nuance non grise : {color:?}"),
                 other => panic!("couleur inattendue : {other:?}"),
             }
         }
@@ -714,9 +709,8 @@ mod tests {
         let src = "# Titre\n## Section\n```\nlet x = 1;\n```\ntexte";
         let lines = build_styled_lines(src, 40);
         assert_eq!(lines.len(), 6);
-        // Le style est porté par les spans (titre = cyan souligné, code = vert).
-        assert_eq!(lines[0].spans[0].style.fg, Some(CYAN));
-        assert_eq!(lines[3].spans[0].style.fg, Some(Color::Rgb(126, 220, 158)));
+        assert_eq!(lines[0].spans[0].style.fg, Some(WHITE));
+        assert_eq!(lines[3].spans[0].style.fg, Some(LIGHT));
     }
 
     #[test]
