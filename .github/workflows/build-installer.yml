@@ -1,0 +1,131 @@
+name: Build installer
+
+# Convention : pousser un tag `v<MAJOR>.<MINOR>.<PATCH>` (ex. v1.2.0) publie
+# une release dont l'unique asset est `Unslop-Setup-<version>.exe`.
+# `winget-releaser` consomme ensuite cet asset pour mettre à jour
+# Artleboss2.Unslop dans microsoft/winget-pkgs.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-installer-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    name: Build and publish installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version from tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if [[ ! "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Le tag '$tag' ne respecte pas la convention vMAJOR.MINOR.PATCH (ex. v1.2.0)."
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version publiée : $version"
+
+      - name: Sync version into Cargo.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          # /update lit CARGO_PKG_VERSION : la version compilée doit être celle du tag.
+          # Modifié sur le runner uniquement, jamais committé.
+          version='${{ steps.version.outputs.version }}'
+          sed -i -E "0,/^version = \"[0-9]+\.[0-9]+\.[0-9]+\"/s//version = \"$version\"/" Cargo.toml
+          grep -qx "version = \"$version\"" Cargo.toml
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build binary
+        run: cargo build --release
+
+      - name: Locate Inno Setup compiler
+        id: iscc
+        shell: bash
+        run: |
+          set -euo pipefail
+          for candidate in \
+            "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" \
+            "/c/Program Files/Inno Setup 6/ISCC.exe" \
+            "${LOCALAPPDATA:-$HOME/AppData/Local}/Programs/Inno Setup 6/ISCC.exe"
+          do
+            if [ -f "$candidate" ]; then
+              echo "path=$candidate" >> "$GITHUB_OUTPUT"
+              echo "ISCC : $candidate"
+              exit 0
+            fi
+          done
+          echo "::error::ISCC.exe introuvable sur le runner."
+          exit 1
+
+      - name: Build installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version='${{ steps.version.outputs.version }}'
+          # Git Bash convertit les arguments commençant par « / » en chemins
+          # Windows : sans MSYS2_ARG_CONV_EXCL, ISCC prend /D... pour un 2e fichier.
+          MSYS2_ARG_CONV_EXCL='*' '${{ steps.iscc.outputs.path }}' "/DMyAppVersion=$version" installer/unslop.iss
+          test -f "dist/Unslop-Setup-$version.exe"
+          ls -l "dist/Unslop-Setup-$version.exe"
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/Unslop-Setup-${{ steps.version.outputs.version }}.exe
+          fail_on_unmatched_files: true
+
+      # winget-releaser ne doit être relancé qu'une fois la release réellement
+      # prête : l'asset est vérifié comme téléchargeable avant le dispatch, et
+      # ce dispatch est la dernière étape du job (donc après la compilation et
+      # la publication). Une release créée avec le GITHUB_TOKEN du workflow ne
+      # déclenche pas l'événement `release` des autres workflows : sans dispatch
+      # explicite, winget-releaser ne verrait jamais le nouvel asset.
+      - name: Wait for the release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ github.ref_name }}'
+          asset="Unslop-Setup-${{ steps.version.outputs.version }}.exe"
+          for attempt in $(seq 1 30); do
+            size=$(gh release view "$tag" --repo "${{ github.repository }}" \
+              --json assets \
+              --jq ".assets[] | select(.name == \"$asset\") | .size" || true)
+            if [ -n "${size:-}" ] && [ "${size:-0}" -gt 0 ]; then
+              echo "Asset disponible : $asset ($size octets)"
+              exit 0
+            fi
+            echo "Asset pas encore visible (tentative $attempt/30), attente de 10 s…"
+            sleep 10
+          done
+          echo "::error::L'asset $asset n'est pas disponible sur la release $tag, mise à jour Winget annulée."
+          exit 1
+
+      - name: Hand off to winget-releaser
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run winget-releaser.yml \
+            --repo "${{ github.repository }}" \
+            --ref main \
+            --raw-field "version=${{ steps.version.outputs.version }}"
