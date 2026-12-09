@@ -74,7 +74,7 @@ export default [
         <div class="meta-line">
           <span class="stamp inv">v1.2.0</span>
           <span class="stamp">MIT</span>
-          <span class="stamp tilt">0 €</span>
+          <span class="stamp tilt coral">0 €</span>
           <span class="stamp">Sans compte</span>
         </div>
         <h1>Une idée floue.<br><span class="out">Un prompt qui tient debout.</span></h1>
