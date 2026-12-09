@@ -57,7 +57,13 @@ for (const file of files) {
 
   for (const match of html.matchAll(/src="([^"]+)"/g)) {
     if (match[1].startsWith("http")) continue;
-    if (!existsSync(join(pub, match[1]))) problems.push(`${rel} : ressource manquante ${match[1]}`);
+    const src = match[1].split("?")[0];
+    if (!existsSync(join(pub, src))) problems.push(`${rel} : ressource manquante ${src}`);
+  }
+
+  for (const match of html.matchAll(/<link[^>]+href="(\/assets\/[^"]+)"/g)) {
+    const href = match[1].split("?")[0];
+    if (!existsSync(join(pub, href))) problems.push(`${rel} : ressource manquante ${href}`);
   }
 }
 
