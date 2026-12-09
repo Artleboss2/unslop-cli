@@ -2,6 +2,7 @@
 
 import { mkdir, writeFile, rm, copyFile } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -60,8 +61,18 @@ function readManifest() {
 const release = readManifest();
 const version = release.version;
 
+// Empreinte des assets : les URL changent à chaque modification, donc un
+// navigateur ne peut pas servir un CSS ou un JS périmé.
+const assetHash = createHash("sha1");
+for (const file of ["style.css", "app.js"]) {
+  const path = join(here, "assets", file);
+  if (existsSync(path)) assetHash.update(readFileSync(path));
+}
+const assetVersion = assetHash.digest("hex").slice(0, 8);
+
 const site = {
   base: (process.env.SITE_BASE || "https://unslop.vercel.app").replace(/\/$/, ""),
+  assetVersion,
   year: 2026,
   version,
   sha256: release.sha256,
