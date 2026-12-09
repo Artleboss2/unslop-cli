@@ -5,3 +5,8 @@
 *.pdb
 *.ilk
 github.token
+
+# Site : sortie générée et artefacts locaux
+/site/public
+/site/previews
+/site/.vercel
