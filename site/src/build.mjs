@@ -125,9 +125,25 @@ for (const file of ["style.css", "app.js", "favicon.svg"]) {
   if (existsSync(source)) await copyFile(source, join(out, "assets", file));
 }
 
+// Clics de switch mécanique : les mêmes échantillons WAV que l'installeur.
+const keysSource = join(here, "assets", "keys");
+if (existsSync(keysSource)) {
+  await mkdir(join(out, "assets", "keys"), { recursive: true });
+  for (const file of readdirSync(keysSource)) {
+    await copyFile(join(keysSource, file), join(out, "assets", "keys", file));
+  }
+}
+
 // Catalogue de formules : la démo lit exactement le fichier partagé du dépôt,
-// celui qu'utilise l'overlay GUI.
-const commandsSource = join(repo, "shared", "commands.json");
+// celui qu'utilise l'overlay GUI. Vercel ne reçoit que le dossier site/ : une
+// copie versionnée vit dans src/data/ et sert de source sur l'hébergeur.
+const sharedCommands = join(repo, "shared", "commands.json");
+const localCommands = join(here, "data", "commands.json");
+if (existsSync(sharedCommands)) {
+  await mkdir(join(here, "data"), { recursive: true });
+  await copyFile(sharedCommands, localCommands);
+}
+const commandsSource = existsSync(sharedCommands) ? sharedCommands : localCommands;
 if (existsSync(commandsSource)) {
   await copyFile(commandsSource, join(out, "assets", "commands.json"));
 } else {
