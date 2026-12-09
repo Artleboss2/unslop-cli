@@ -158,7 +158,7 @@ export function renderPage(page, site) {
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/style.css?v=${site.assetVersion}">
 <script type="application/ld+json">${jsonld}</script>
 </head>
 <body>
@@ -264,7 +264,7 @@ ${withIds}
       url: "/" + p.slug + "/",
     }))
   )}</script>
-<script src="/assets/app.js" defer></script>
+<script src="/assets/app.js?v=${site.assetVersion}" defer></script>
 </body>
 </html>
 `;
