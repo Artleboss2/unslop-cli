@@ -1,9 +1,10 @@
 name: Build installer
 
 # Convention : pousser un tag `v<MAJOR>.<MINOR>.<PATCH>` (ex. v1.2.0) publie
-# une release dont l'unique asset est `Unslop-Setup-<version>.exe`.
-# `winget-releaser` consomme ensuite cet asset pour mettre à jour
-# Artleboss2.Unslop dans microsoft/winget-pkgs.
+# une release dont les assets sont `Unslop-Setup-<version>.exe` et son empreinte
+# `Unslop-Setup-<version>.exe.sha256`.
+# `winget-releaser` consomme l'exe et vérifie son hash contre ce fichier avant
+# de mettre à jour Artleboss2.Unslop dans microsoft/winget-pkgs.
 on:
   push:
     tags:
@@ -89,11 +90,28 @@ jobs:
           test -f "dist/Unslop-Setup-$version.exe"
           ls -l "dist/Unslop-Setup-$version.exe"
 
-      - name: Publish release asset
+      # Le .sha256 est publié à côté de l'exe : le hash du manifeste Winget est
+      # lisible et vérifiable sans retélécharger l'installeur, et il reste
+      # attaché à la release au lieu de vivre seulement dans le manifeste.
+      - name: Compute installer SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          version='${{ steps.version.outputs.version }}'
+          asset="Unslop-Setup-$version.exe"
+          # Format `HASH<2 espaces>fichier`, en majuscules comme le manifeste
+          # Winget, et sans `*` : lisible avec `sha256sum -c` sous Linux aussi.
+          hash=$(sha256sum "dist/$asset" | cut -d' ' -f1 | tr 'a-f' 'A-F')
+          printf '%s  %s\n' "$hash" "$asset" > "dist/$asset.sha256"
+          cat "dist/$asset.sha256"
+
+      - name: Publish release assets
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          files: dist/Unslop-Setup-${{ steps.version.outputs.version }}.exe
+          files: |
+            dist/Unslop-Setup-${{ steps.version.outputs.version }}.exe
+            dist/Unslop-Setup-${{ steps.version.outputs.version }}.exe.sha256
           fail_on_unmatched_files: true
 
       # winget-releaser ne doit être relancé qu'une fois la release réellement
@@ -122,6 +140,35 @@ jobs:
             sleep 10
           done
           echo "::error::L'asset $asset n'est pas disponible sur la release $tag, mise à jour Winget annulée."
+          exit 1
+
+      # Garde-fou contre le hash périmé : l'empreinte publiée doit être celle du
+      # binaire publié, sinon on arrête avant de dispatcher winget-releaser.
+      - name: Verify published SHA256
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ github.ref_name }}'
+          asset="Unslop-Setup-${{ steps.version.outputs.version }}.exe"
+          published="$RUNNER_TEMP/$asset.sha256"
+          for attempt in $(seq 1 10); do
+            rm -f "$published"
+            if gh release download "$tag" --repo "${{ github.repository }}" \
+              --pattern "$asset.sha256" --dir "$RUNNER_TEMP" --clobber; then
+              if cmp -s "dist/$asset.sha256" "$published"; then
+                echo "SHA256 publié conforme : $(cut -d' ' -f1 "$published")"
+                exit 0
+              fi
+              echo "::error::Le .sha256 publié ne correspond pas au fichier local."
+              diff -u "dist/$asset.sha256" "$published" || true
+              exit 1
+            fi
+            echo "Empreinte pas encore visible (tentative $attempt/10), attente de 10 s…"
+            sleep 10
+          done
+          echo "::error::Le fichier $asset.sha256 n'est pas disponible sur la release $tag, mise à jour Winget annulée."
           exit 1
 
       - name: Hand off to winget-releaser
