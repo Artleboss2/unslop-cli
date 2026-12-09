@@ -6,14 +6,16 @@
   --ink: #0a0a0a;
   --ink-2: #131315;
   --ink-3: #1b1b1e;
-  --paper: #f2f2ee;
-  --paper-2: #dcdcd6;
-  --edge: #ededf0;
-  --line: #3a3a40;
-  --line-2: #55555f;
-  --fg: #f2f2f0;
-  --muted: #a8a8b0;
-  --faint: #74747e;
+  --paper: #cdcdc7;
+  --paper-2: #b7b7b1;
+  --edge: #c4c4be;
+  --edge-2: #9d9d97;
+  --line: #35353b;
+  --line-2: #4e4e58;
+  --fg: #d6d6d2;
+  --muted: #9c9ca3;
+  --faint: #71717a;
+  --light: #e2e2dd;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
   --shadow: 8px 8px 0 #4b4b55;
   --shadow-sm: 5px 5px 0 #4b4b55;
@@ -327,7 +329,7 @@ svg {
 }
 
 .btn.primary:hover {
-  background: #fff;
+  background: #d8d8d3;
   color: var(--ink);
 }
 
@@ -583,7 +585,7 @@ svg {
 }
 
 .prose strong {
-  color: #fff;
+  color: var(--light);
 }
 
 .prose ul,
@@ -728,7 +730,7 @@ td code {
 .card {
   background: var(--paper);
   color: #111;
-  border: var(--bw) solid #fff;
+  border: var(--bw) solid var(--edge-2);
   box-shadow: var(--shadow);
   padding: 20px 20px 22px;
   transition: transform var(--t), box-shadow var(--t);
@@ -889,7 +891,7 @@ td code {
 }
 
 .term-body .bright {
-  color: #fff;
+  color: var(--light);
   background: var(--line);
   padding: 0 3px;
 }
@@ -946,7 +948,7 @@ td code {
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--light);
   font-weight: 700;
 }
 
@@ -991,7 +993,7 @@ td code {
 
 .tui-pop-row.active {
   background: var(--edge);
-  color: var(--ink);
+  color: #101012;
   font-weight: 700;
 }
 
@@ -1019,7 +1021,7 @@ td code {
   padding: 11px 16px;
   border-top: var(--bw) solid var(--line);
   background: #000;
-  color: #fff;
+  color: var(--light);
   font-size: 12.5px;
 }
 
@@ -1138,7 +1140,7 @@ td code {
 }
 
 .answer b {
-  color: #fff;
+  color: var(--light);
 }
 
 .split-panel .composer {
@@ -1380,7 +1382,7 @@ figcaption {
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--light);
   border-bottom: 1px solid var(--line);
   padding-bottom: 4px;
 }
@@ -1407,7 +1409,7 @@ figcaption {
 }
 
 .demo-view .cmd {
-  color: #fff;
+  color: var(--light);
   background: var(--line);
   padding: 0 4px;
 }
@@ -1470,7 +1472,7 @@ figcaption {
   flex: 1;
   border: 0;
   background: transparent;
-  color: #fff;
+  color: var(--light);
   font: inherit;
   font-size: 12.5px;
   line-height: 1.6;
