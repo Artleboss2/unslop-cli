@@ -27,6 +27,14 @@ const tuiMock = `
   <div class="tui-foot">Entrée compiler · Ctrl+C copier · Ctrl+Q quitter</div>
 </div>`;
 
+const wordmark = String.raw`
+ _   _              _              _
+| | | |_ __   ___  | | ___  _ __  | |
+| | | | '_ \\ / __| | |/ _ \\| '_ \\ | |
+| |_| | | | |\\__ \\ | | (_) | |_) ||_|
+ \\___/|_| |_||___/ |_|\\___/| .__/ (_)
+                           |_|`;
+
 const splitMock = `
 <div class="split" aria-label="Aperçu de l'overlay en split screen">
   <div class="split-app">
@@ -62,16 +70,36 @@ export default [
   <section class="wrap hero">
     <div class="hero-grid">
       <div>
-        <p class="kicker">v1.2.0 · MIT · Windows, Linux, macOS</p>
-        <h1>Une idée vague. Un prompt chirurgical.</h1>
-        <p class="lede">Unslop compile ton idée et tes formules (<code>/web</code>, <code>/3d_web</code>, <code>/godmode</code>…) en un mega-prompt qui interdit le remplissage générique : contraintes techniques, direction artistique, livrables, critères de vérification. Prêt à coller dans n'importe quel agent de code.</p>
-        <div class="btn-row">
-          <a class="btn primary" href="/download/">Télécharger pour Windows</a>
-          <a class="btn" href="/demo/">Essayer dans le navigateur</a>
+        <div class="meta-line">
+          <span class="stamp inv">v1.2.0</span>
+          <span class="stamp">MIT</span>
+          <span class="stamp tilt">0 €</span>
+          <span class="stamp">Sans compte</span>
         </div>
-        <p class="mono small" style="color:var(--faint);margin-top:16px">4 120 416 octets · SHA256 publié à côté de l'installeur · aucun compte, aucune télémétrie</p>
+        <h1>Une idée floue.<br><span class="out">Un prompt qui tient debout.</span></h1>
+        <p class="lede">Unslop prend ce que tu as dans la tête et le passe au crible : contraintes techniques, direction artistique, interdits, livrables, critères de vérification. Tu colles le résultat dans l'agent de code de ton choix.</p>
+        <div class="btn-row">
+          <a class="btn primary" href="/download/">Télécharger</a>
+          <a class="btn" href="/demo/">Démo — sans installer</a>
+        </div>
+        <p class="mono small" style="color:var(--faint);margin-top:20px">4 120 416 octets · SHA256 publié · 0 cookie · 0 télémétrie</p>
       </div>
-      ${tuiMock}
+      <div>
+        <div class="ascii-logo">
+          <pre>${wordmark}</pre>
+          <div class="bar-line">
+            <span>compilation locale</span>
+            <span class="bar-blocks"></span>
+            <span>100%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="stat-strip">
+      <div><b>12</b><span>formules prêtes</span></div>
+      <div><b>7</b><span>dépendances rust</span></div>
+      <div><b>0</b><span>compte à créer</span></div>
+      <div><b>1</b><span>binaire, pas de service</span></div>
     </div>
   </section>
 
@@ -87,6 +115,10 @@ export default [
           <li><h3>Tu ajoutes des formules avec <code>/</code></h3><p>L'autocomplétion filtre en temps réel. Chaque formule ajoute un bloc de contraintes écrit à la main : stack, interdits, budgets, critères de vérification.</p></li>
           <li><h3>Entrée : le mega-prompt s'écrit</h3><p>Rendu en Markdown dans le terminal, copiable en un raccourci. Avec une clé NVIDIA NIM, le modèle rédige le cahier des charges complet ; sans clé, Unslop assemble les blocs localement.</p></li>
         </ol>
+
+        <h2>L'interface, pour de vrai</h2>
+        <p>Pas de fenêtre à charger : un terminal, un rendu Markdown, une barre de saisie. L'overlay reprend exactement le même catalogue, avec la même saisie.</p>
+        ${tuiMock}
 
         <h2>Ce qui le distingue</h2>
         <div class="grid">
@@ -300,22 +332,36 @@ cargo build --release
     desc: "Essaie Unslop dans le navigateur : tape une idée, ajoute des formules avec /, et vois le mega-prompt assemblé localement, sans clé API ni compte.",
     lede: "La démo reprend le vrai catalogue de formules et assemble le prompt dans ton navigateur. Aucun appel réseau, aucune clé API, rien n'est envoyé.",
     body: `
-      <div class="demo" id="demo">
-        <div class="demo-head">
-          <span>Démo locale</span>
-          <span class="spacer"></span>
-          <button class="demo-chip" type="button" data-example="/web /godmode site vitrine pour un studio d'architecture à Lyon">exemple web</button>
-          <button class="demo-chip" type="button" data-example="/3d_web /scroll_video page produit avec une scène pilotée au scroll">exemple 3d</button>
-          <button class="demo-chip" type="button" data-example="/cli_tool /zero_deps outil qui renomme des photos par date EXIF">exemple cli</button>
+      <div class="demo">
+        <div class="btn-row" style="padding:12px;border-bottom:var(--bw) solid var(--line);background:var(--ink-2)">
+          <span class="mono" style="font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)">exemples</span>
+          <button class="btn small" type="button" data-example="/web /godmode site vitrine pour un studio d'architecture à Lyon">/web</button>
+          <button class="btn small" type="button" data-example="/3d_web /scroll_video page produit avec une scène pilotée au scroll">/3d_web</button>
+          <button class="btn small" type="button" data-example="/cli_tool /zero_deps outil qui renomme des photos par date EXIF">/cli_tool</button>
+          <button class="btn small" type="button" data-example="/brutalist /no_yapping landing pour un festival de jazz, ton sombre">/brutalist</button>
         </div>
-        <div class="demo-body">
-          <div class="demo-field">
-            <textarea id="demo-idea" rows="2" spellcheck="false" aria-label="Idée à compiler">/web /godmode site vitrine pour un studio d'architecture à Lyon</textarea>
+        <div id="demo" class="tui" style="border:0;box-shadow:none;margin:0">
+          <div class="tui-head">
+            <span class="logo">UNSLOP</span>
+            <span class="sep">|</span>
+            <span class="ok">MODE LOCAL</span>
+            <span class="sep">|</span>
+            <span>catalogue partagé · aucun appel réseau</span>
           </div>
+          <div class="demo-view" id="demo-view" aria-live="polite"></div>
           <div class="demo-pop" id="demo-pop" hidden></div>
+          <div class="tui-input">
+            <span style="color:var(--faint);font-weight:700">&gt;</span>
+            <textarea id="demo-idea" rows="1" spellcheck="false" aria-label="Idée à compiler">/web /godmode site vitrine pour un studio d'architecture à Lyon</textarea>
+          </div>
+          <div class="tui-foot demo-foot">
+            <span>entrée compile · tab complète · ↑↓ navigue · ctrl+entrée copie</span>
+            <span class="spacer"></span>
+            <button class="demo-chip" type="button" id="demo-copy" style="border-color:var(--edge);color:var(--fg)">copier</button>
+            <button class="demo-chip" type="button" id="demo-clear" style="border-color:var(--line-2);color:var(--muted)">vider</button>
+          </div>
+          <div class="demo-meta" id="demo-meta"></div>
         </div>
-        <pre class="demo-out" id="demo-out"></pre>
-        <div class="demo-meta" id="demo-meta"></div>
       </div>
 
       <h2>Comment utiliser la démo</h2>
