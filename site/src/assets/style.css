@@ -16,6 +16,9 @@
   --muted: #9c9ca3;
   --faint: #71717a;
   --light: #e2e2dd;
+  --accent: #ff5b3d;
+  --accent-soft: #ff8469;
+  --accent-deep: #d8402a;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
   --shadow: 8px 8px 0 #4b4b55;
   --shadow-sm: 5px 5px 0 #4b4b55;
@@ -53,13 +56,13 @@ a {
 }
 
 a:hover {
-  background: var(--edge);
+  background: var(--accent);
   color: var(--ink);
   text-decoration: none;
 }
 
 :focus-visible {
-  outline: 3px solid var(--edge);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -70,7 +73,7 @@ svg {
 }
 
 ::selection {
-  background: var(--edge);
+  background: var(--accent);
   color: var(--ink);
 }
 
@@ -267,7 +270,7 @@ svg {
 .ticker .dot {
   width: 6px;
   height: 6px;
-  background: var(--muted);
+  background: var(--accent);
   display: inline-block;
 }
 
@@ -322,15 +325,22 @@ svg {
 }
 
 .btn.primary {
-  background: var(--edge);
+  background: var(--accent);
   color: var(--ink);
-  border-color: var(--edge);
-  box-shadow: 0 6px 0 var(--line-2);
+  border-color: var(--accent);
+  box-shadow: 0 6px 0 var(--accent-deep);
 }
 
 .btn.primary:hover {
-  background: #d8d8d3;
+  background: var(--accent-soft);
   color: var(--ink);
+  box-shadow: 0 4px 0 var(--accent-deep);
+}
+
+.btn.primary:active {
+  background: var(--accent-deep);
+  color: var(--ink);
+  box-shadow: 0 0 0 var(--accent-deep);
 }
 
 .btn.small,
@@ -388,6 +398,12 @@ svg {
   transform: rotate(-2deg);
 }
 
+.stamp.coral {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
 .hero h1 {
   margin: 0 0 20px;
   font-size: clamp(2.05rem, 4.6vw, 4.1rem);
@@ -420,7 +436,7 @@ svg {
   font-size: 10.5px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--accent);
   margin: 0 0 14px;
 }
 
@@ -454,7 +470,7 @@ svg {
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--edge);
+  background: var(--accent);
   animation: scan 1100ms steps(30, end) both;
 }
 
@@ -492,7 +508,7 @@ svg {
 .bar-blocks {
   flex: 1;
   height: 10px;
-  background: repeating-linear-gradient(90deg, var(--edge) 0 6px, transparent 6px 10px);
+  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 10px);
   clip-path: inset(0 0 0 0);
   animation: fill 1400ms steps(18, end) both;
 }
@@ -604,7 +620,7 @@ svg {
 }
 
 .note {
-  border-left: 6px solid var(--line-2);
+  border-left: 6px solid var(--accent);
   padding: 4px 0 4px 16px;
   color: var(--muted);
   font-size: 13.5px;
@@ -768,8 +784,8 @@ td code {
   font-size: 9.5px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--paper);
-  background: #0a0a0a;
+  color: var(--ink);
+  background: var(--accent);
   padding: 2px 7px 3px;
   margin-bottom: 12px;
 }
@@ -992,8 +1008,8 @@ td code {
 }
 
 .tui-pop-row.active {
-  background: var(--edge);
-  color: #101012;
+  background: var(--accent);
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -1029,7 +1045,7 @@ td code {
   display: inline-block;
   width: 8px;
   height: 14px;
-  background: var(--edge);
+  background: var(--accent);
   animation: blink 1s steps(2, start) infinite;
 }
 
@@ -1260,8 +1276,9 @@ figcaption {
 
 .demo-chip:hover,
 .demo-chip[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--edge);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .demo-chip:active {
@@ -1409,8 +1426,8 @@ figcaption {
 }
 
 .demo-view .cmd {
-  color: var(--light);
-  background: var(--line);
+  color: var(--accent);
+  background: #1f1f24;
   padding: 0 4px;
 }
 
@@ -1457,6 +1474,7 @@ figcaption {
   line-height: 1;
   letter-spacing: -0.04em;
   font-weight: 700;
+  color: var(--accent);
 }
 
 .stat-strip span {
@@ -1749,7 +1767,7 @@ figcaption {
 .rail a:hover,
 .rail a[aria-current="page"] {
   color: var(--fg);
-  border-left-color: var(--edge);
+  border-left-color: var(--accent);
 }
 
 /* ------------------------------ Réduction de mouvement -------------------- */
