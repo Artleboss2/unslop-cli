@@ -126,25 +126,11 @@
     });
   }
 
-  /* ------------------------------ Apparition ------------------------------- */
+  /* ------------------------------- Chargement ------------------------------ */
 
-  const targets = $$(".prose > *, .card, .stat-strip > div, .ascii-logo");
-  if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add("in");
-          observer.unobserve(entry.target);
-        });
-      },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 }
-    );
-    targets.forEach((element) => {
-      element.setAttribute("data-reveal", "");
-      observer.observe(element);
-    });
-  }
+  // Le contenu est affiché tel quel : aucune apparition au défilement, donc
+  // rien ne peut rester invisible (impression, capture, onglet en arrière-plan).
+  document.documentElement.classList.add("ready");
 
   /* -------------------------------- Palette -------------------------------- */
 
@@ -386,11 +372,18 @@
     return out.join("");
   };
 
+  // Les segments entre backticks sont traités à part : sinon le motif « /mot »
+  // retoucherait le balisage qu'il vient d'insérer (</span>).
   const inline = (text) => {
     const escaped = escapeHtml(text);
     return escaped
-      .replace(/`([^`]+)`/g, '<span class="cmd">$1</span>')
-      .replace(/\/([a-z0-9_]{2,})/g, '<span class="cmd">/$1</span>');
+      .split(/(`[^`]+`)/)
+      .map((part) =>
+        part.length > 1 && part.startsWith("`") && part.endsWith("`")
+          ? '<span class="cmd">' + part.slice(1, -1) + "</span>"
+          : part.replace(/\/([a-z0-9_]{2,})/g, '<span class="cmd">/$1</span>')
+      )
+      .join("");
   };
 
   // Le texte fait foi : chaque rendu relit la saisie et résout les formules
