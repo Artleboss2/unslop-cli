@@ -43,6 +43,29 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Le .sha256 est publié à côté de l'exe par build-installer.yml. On
+      # vérifie l'empreinte téléchargée avant de toucher au manifeste : un hash
+      # périmé ne peut donc plus partir dans la pull request.
+      - name: Verify installer SHA256 against the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version='${{ steps.resolve.outputs.version }}'
+          tag='${{ steps.resolve.outputs.tag }}'
+          asset="Unslop-Setup-$version.exe"
+          workdir="$RUNNER_TEMP/winget-hash"
+          rm -rf "$workdir" && mkdir -p "$workdir"
+          if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$asset" --pattern "$asset.sha256" --dir "$workdir"; then
+            echo "::error::Empreinte $asset.sha256 absente de la release $tag. Relancez build-installer.yml pour la publier."
+            exit 1
+          fi
+          cd "$workdir"
+          sha256sum -c "$asset.sha256"
+          echo "Empreinte vérifiée pour $asset :"
+          cat "$asset.sha256"
+
       - name: Publish to WinGet
         uses: vedantmgoyal9/winget-releaser@main
         with:
