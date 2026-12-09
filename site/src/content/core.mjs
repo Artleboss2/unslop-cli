@@ -23,17 +23,18 @@ const tuiMock = `
     <div class="tui-pop-row"><span>/web</span><span>formule</span><span>Architecture web anti-slop</span></div>
     <div class="tui-pop-row"><span>/zero_deps</span><span>formule</span><span>Aucune dépendance tierce</span></div>
   </div>
-  <div class="tui-input"><span>/web&nbsp;/godmode&nbsp;site&nbsp;vitrine&nbsp;studio&nbsp;d'architecture&nbsp;à&nbsp;Lyon</span><span class="caret"></span></div>
+  <div class="tui-input"><span>/web /godmode site vitrine studio d'architecture à Lyon</span><span class="caret"></span></div>
   <div class="tui-foot">Entrée compiler · Ctrl+C copier · Ctrl+Q quitter</div>
 </div>`;
 
-const wordmark = String.raw`
- _   _              _              _
-| | | |_ __   ___  | | ___  _ __  | |
-| | | | '_ \\ / __| | |/ _ \\| '_ \\ | |
-| |_| | | | |\\__ \\ | | (_) | |_) ||_|
- \\___/|_| |_||___/ |_|\\___/| .__/ (_)
-                           |_|`;
+const wordmark = [
+  " _   _              _              _",
+  "| | | |_ __   ___  | | ___  _ __  | |",
+  "| | | | '_ \\ / __| | |/ _ \\| '_ \\ | |",
+  "| |_| | | | |\\__ \\ | | (_) | |_) ||_|",
+  " \\___/|_| |_||___/ |_|\\___/| .__/ (_)",
+  "                           |_|",
+].join("\n");
 
 const splitMock = `
 <div class="split" aria-label="Aperçu de l'overlay en split screen">
@@ -104,7 +105,7 @@ export default [
   </section>
 
   <section class="wrap page">
-    <div class="body" style="grid-template-columns:minmax(0,1fr)">
+    <div class="body">
       <div class="prose">
         <h2>Le problème, en une phrase</h2>
         <p>Un LLM à qui tu demandes « un site pour mon studio » produit un site générique : dégradé violet, trois cartes alignées, slogan creux, <code>// TODO</code> dans le code. Le problème n'est pas le modèle, c'est la demande. Unslop répare la demande.</p>
@@ -162,8 +163,38 @@ export default [
           <a class="btn" href="/quick-start/">Démarrage rapide</a>
         </div>
       </div>
+      <aside aria-label="Accès rapides">
+        <p class="rail-title">Accès rapides</p>
+        <div class="rail">
+          <ul>
+            <li><a href="/download/">Télécharger l'installeur</a></li>
+            <li><a href="/demo/">Démo dans le navigateur</a></li>
+            <li><a href="/quick-start/">Démarrage rapide</a></li>
+            <li><a href="/docs/">Documentation</a></li>
+            <li><a href="/features/">Toutes les formules</a></li>
+            <li><a href="/security/">Vérifier l'empreinte</a></li>
+          </ul>
+        </div>
+        <p class="rail-title" style="margin-top:24px">Fiche technique</p>
+        <div class="hash" style="grid-template-columns:1fr">
+          <div>
+            <span class="hash-label">Installateur 1.2.0</span>
+            <code>4 120 416 octets</code>
+          </div>
+        </div>
+        <p class="small muted" style="line-height:1.6">Rust, terminal, sept dépendances, aucun service à joindre. Sans clé API, il travaille hors-ligne.</p>
+        <p class="rail-title" style="margin-top:24px">Gratuit, pour de vrai</p>
+        <div class="rail">
+          <ul>
+            <li><a href="/why-free/">Le modèle économique</a></li>
+            <li><a href="/license/">Licence MIT</a></li>
+            <li><a href="/source/">Code source</a></li>
+          </ul>
+        </div>
+      </aside>
     </div>
-  </section>`,
+  </section>
+  `,
   },
 
   {
