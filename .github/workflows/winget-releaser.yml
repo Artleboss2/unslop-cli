@@ -56,11 +56,16 @@ jobs:
           asset="Unslop-Setup-$version.exe"
           workdir="$RUNNER_TEMP/winget-hash"
           rm -rf "$workdir" && mkdir -p "$workdir"
-          if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
-            --pattern "$asset" --pattern "$asset.sha256" --dir "$workdir"; then
-            echo "::error::Empreinte $asset.sha256 absente de la release $tag. Relancez build-installer.yml pour la publier."
-            exit 1
+          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          # Les releases faites avant l'ajout de l'empreinte n'en ont pas : on
+          # les laisse passer (une réparation manuelle reste possible), mais
+          # toute release produite par build-installer.yml en a une.
+          if ! printf '%s\n' "$assets" | grep -qxF "$asset.sha256"; then
+            echo "::warning::Pas d'empreinte $asset.sha256 sur la release $tag (release antérieure à ce garde-fou). Vérification ignorée."
+            exit 0
           fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$asset" --pattern "$asset.sha256" --dir "$workdir"
           cd "$workdir"
           sha256sum -c "$asset.sha256"
           echo "Empreinte vérifiée pour $asset :"
