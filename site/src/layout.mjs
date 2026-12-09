@@ -1,4 +1,4 @@
-// Coquille HTML commune : entête, rail, corps, pied de page.
+// Coquille HTML commune : entête, bandeau défilant, rail, corps, pied de page.
 
 const esc = (value) =>
   String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -62,8 +62,20 @@ const legalLinks = [
   ["Licence MIT", "/license/"],
   ["Confidentialité", "/privacy/"],
   ["Mentions légales", "/legal/"],
-  ["Conditions du site", "/terms/"],
+  ["Conditions", "/terms/"],
   ["Plan du site", "/sitemap/"],
+];
+
+const tickerItems = [
+  "compilateur de prompts",
+  "rust · terminal",
+  "12 formules",
+  "zéro compte",
+  "zéro télémétrie",
+  "mit",
+  "windows · linux · macos",
+  "mode hors-ligne",
+  "sans abonnement",
 ];
 
 export function renderPage(page, site) {
@@ -117,6 +129,19 @@ export function renderPage(page, site) {
         offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
       });
 
+  const ticker = `
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track">
+    ${[0, 1]
+      .map(() =>
+        tickerItems
+          .map((item) => `<span><i class="dot"></i>${esc(item)}</span>`)
+          .join("")
+      )
+      .join("")}
+  </div>
+</div>`;
+
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -131,7 +156,7 @@ export function renderPage(page, site) {
 <meta property="og:description" content="${esc(page.desc)}">
 <meta property="og:url" content="${esc(url)}">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#0b0b0c">
+<meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">${jsonld}</script>
@@ -147,18 +172,22 @@ export function renderPage(page, site) {
     </nav>
     <div class="top-actions">
       <button class="search-btn" type="button" data-open-search aria-label="Chercher une page">
-        <span class="label">Chercher</span> <kbd>Ctrl K</kbd>
+        <span class="label">Chercher</span><kbd>Ctrl K</kbd>
       </button>
-      <button class="nav-toggle" type="button" aria-controls="nav" aria-expanded="false">menu</button>
+      <button class="sound-btn" type="button" id="sound-btn" aria-pressed="true" aria-label="Couper ou activer le son des touches">
+        <span class="label">Son</span><span id="sound-state">on</span>
+      </button>
+      <button class="nav-toggle" type="button" aria-controls="nav" aria-expanded="false">Menu</button>
     </div>
   </div>
 </header>
+${ticker}
 <main id="contenu">
 ${page.slug
   ? `  <div class="wrap page">
     <div class="page-head">
       <div>
-        <p class="kicker">${esc(page.group)}</p>
+        <p class="kicker">[ ${esc(page.group)} ] — unslop</p>
         <h1>${esc(page.title)}</h1>
         ${page.lede ? `<p class="lede">${page.lede}</p>` : ""}
       </div>
@@ -178,7 +207,7 @@ ${withIds}
         }
         ${
           railing.length
-            ? `<p class="rail-title" style="margin-top:22px">${esc(page.group)}</p>
+            ? `<p class="rail-title" style="margin-top:24px">${esc(page.group)}</p>
         <div class="rail"><ul>${railing
           .map(
             (item) =>
@@ -198,9 +227,9 @@ ${withIds}
   <div class="wrap">
     <div class="foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="/"><span class="brand-mark">U</span>UNSLOP</a>
+        <a class="brand" href="/" style="border:0;padding:0"><span class="brand-mark">U</span>UNSLOP</a>
         <p>Compilateur de prompts anti-slop, écrit en Rust. Gratuit, open source, sans compte.</p>
-        <p class="mono small" style="color:var(--faint)">v${esc(site.version)} · MIT</p>
+        <p class="stamp inv" style="font-size:9.5px">v${esc(site.version)} · MIT · 0 €</p>
       </div>
       ${footerColumns
         .map(
@@ -214,7 +243,7 @@ ${withIds}
         .join("\n      ")}
     </div>
     <div class="foot-bottom">
-      <span>© ${site.year} Artleboss2 — aucun cookie, aucune mesure d'audience.</span>
+      <span>© ${site.year} Artleboss2 — aucun cookie, aucune mesure d'audience</span>
       <span>${legalLinks.map(([label, href]) => `<a href="${href}">${label}</a>`).join(" · ")}</span>
     </div>
   </div>
@@ -223,7 +252,7 @@ ${withIds}
   <div class="palette-box">
     <input class="palette-input" id="palette-input" type="search" placeholder="Chercher une page, une commande, une question…" aria-label="Chercher une page">
     <div class="palette-list" id="palette-list"></div>
-    <p class="palette-foot">↑ ↓ naviguer · Entrée ouvrir · Échap fermer</p>
+    <p class="palette-foot">↑ ↓ naviguer · entrée ouvrir · échap fermer</p>
   </div>
 </div>
 <script>window.__PAGES=${JSON.stringify(
@@ -250,7 +279,7 @@ export function render404(site) {
     body: `  <div class="wrap page">
     <div class="page-head">
       <div>
-        <p class="kicker">Erreur 404</p>
+        <p class="kicker">[ erreur 404 ] — unslop</p>
         <h1>Cette page n'existe pas.</h1>
         <p class="lede">Adresse mal orthographiée, page déplacée ou lien périmé. Rien n'est perdu : le reste du site est là.</p>
       </div>
